@@ -44,6 +44,8 @@ python3 -m http.server 8000
 | `js/models.js` | マシンとドライバー |
 | `js/fx.js` `js/engine.js` `js/sky.js` | 効果、描画、空 |
 | `js/main.js` | 画面、操作、進行 |
+| `index.html` | 画面の形、色、文字（色は先頭の `--th` などで変更） |
+| `img/` | コース選択の写真 |
 | `js/ghosts.json` | 開発者ゴースト（自動運転で作成） |
 | `tools/` | 質感とゴーストを作り直すスクリプト |
 
