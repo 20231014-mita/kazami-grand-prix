@@ -1,6 +1,7 @@
 // コース定義と、路面・地形の高さ計算（描画に依存しない）
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { clamp, lerp, smooth, mod, sat, wrapPi, makeNoise, rng } from './util.js';
+import { COURSES2 } from './courses2.js';
 
 export const STEP = 2;            // サンプル間隔 (m)
 const CELL = 4, GRID = 288;       // 地形グリッド
@@ -57,10 +58,13 @@ export const COURSES = [
       const lake = Math.hypot((x - 60) / 105, (z + 46) / 78), edge = smooth(290, 540, Math.hypot(x, z));
       let h = 10 + n.fbm(x * .008, z * .008, 4) * 16 + smooth(-60, -260, z) * 14 + edge * (110 * n.ridge(x * .0042, z * .0042, 5) - 14);
       return lerp(5.2, h, smooth(.8, 1.35, lake)); }; }
-  }
+  }, ...COURSES2
 ];
+COURSES.forEach((c, i) => { c.cup ??= 0; c.no = i; });
+/* 闘技場：周回せずに戦う円形の広場 */
+export const ARENA = { id: 'arena', name: '風見闘技場', sub: '石造りの円形闘技場', seed: 7, stars: 2, hw: 27, water: -50, cup: -1, snd: 'final', pts: Array.from({ length: 12 }, (_, k) => [Math.sin(k / 12 * Math.PI * 2) * 46, Math.cos(k / 12 * Math.PI * 2) * 46, 5]), bridges: [], gallery: [], walls: [[0, 1, 1, 'brick'], [0, 1, -1, 'brick']], pads: [[.12, 12], [.62, -10]], ramps: [[.30, 8, 5, 7, 1.7], [.80, -6, 5, 7, 1.7]], orbs: [.05, .20, .37, .55, .72, .9], drafts: [], haz: [], cuts: [], natural: n => (x, z) => 4 + smooth(95, 160, Math.hypot(x, z)) * n.fbm(x * .01, z * .01, 4) * 14 };
 
-class Path {
+export class Path {
   constructor(pts, hw, closed) {
     const c = new CatmullRomCurve3(pts.map(p => new Vector3(p[0], p[2], p[1])), closed, 'centripetal');
     c.arcLengthDivisions = 1600;
@@ -100,6 +104,10 @@ class Path {
 
 /* 左右反転したコース定義 */
 export const mirrorDef = d => ({ ...d, _t: null, mirror: true, pts: d.pts.map(p => [-p[0], p[1], p[2]]), walls: d.walls.map(([a, b, s, t]) => [a, b, -s, t]), pads: d.pads.map(([a, l]) => [a, -l]), ramps: d.ramps.map(([a, l, ...r]) => [a, -l, ...r]), drafts: d.drafts.map(([a, l]) => [a, -l]), haz: d.haz.map(h => ({ ...h, s: -(h.s || 1) })), natural: n => { const f = d.natural(n); return (x, z) => f(-x, z); } });
+/* 逆走：進む向きを反対にする。位置は 1-f、左右は反転 */
+const inv = f => +(1 - f).toFixed(4);
+export const reverseDef = d => ({ ...d, _t: null, reverse: !d.reverse, pts: [d.pts[0], ...d.pts.slice(1).reverse()], bridges: d.bridges.map(([a, b]) => [inv(b), inv(a)]), gallery: (d.gallery || []).map(([a, b]) => [inv(b), inv(a)]), ice: (d.ice || []).map(([a, b]) => [inv(b), inv(a)]), walls: d.walls.map(([a, b, s, t]) => [inv(b), inv(a), -s, t]), pads: d.pads.map(([a, l]) => [inv(a), -l]), ramps: d.ramps.map(([a, l, ...r]) => [inv(a), -l, ...r]), drafts: d.drafts.map(([a, l]) => [inv(a + .035), -l]), orbs: d.orbs.map(inv).reverse(), tornado: d.tornado && [inv(d.tornado[0]), 0],
+  haz: d.haz.map(h => h.type === 'ice' ? { ...h, a: inv(h.b), b: inv(h.a), s: -(h.s || 1) } : { ...h, s: -(h.s || 1), ...(h.at != null ? { at: inv(h.at + (h.type === 'wave' ? .02 : 0)) } : {}) }), cuts: d.cuts.map(c => ({ ...c, from: inv(c.to), to: inv(c.from) })), scuts: (d.scuts || []).map(c => ({ ...c, from: inv(c.to), to: inv(c.from) })) });
 /* 大波が道のどこまで来ているか（海側を正とする横位置） */
 export function waveAt(h, t, hw) { const p = mod(t + h.ph, h.per), far = hw + 9; if (p < 1.6) return { edge: far - 1.5 * smooth(0, 1.6, p), k: .35 * p / 1.6, warn: true }; if (p < 2.5) return { edge: lerp(far - 1.5, -hw * .3, smooth(1.6, 2.5, p)), k: 1 }; if (p < 4.6) return { edge: lerp(-hw * .3, far, smooth(2.9, 4.6, p)), k: 1 - smooth(2.7, 4.6, p) }; return { edge: far, k: 0 }; }
 
@@ -114,17 +122,19 @@ export class Track {
     const each = (a, b, f) => { let i0 = Math.round(a * N), i1 = Math.round(b * N); if (i1 < i0) i1 += N; for (let i = i0; i <= i1; i++) f(mod(i, N)); };
     this.each = each;
     for (const [a, b, s, t] of def.walls) each(a, b, i => { (s > 0 ? this.wallR : this.wallL)[i] = t; });
-    for (const [a, b] of def.bridges) each(a, b, i => { this.flag[i] |= 1; this.wallL[i] = this.wallR[i] = def.id === 'neon' ? 'conc' : 'bridge'; });
+    for (const [a, b] of def.bridges) each(a, b, i => { this.flag[i] |= 1; this.wallL[i] = this.wallR[i] = def.id === 'neon' || def.id === 'city' ? 'conc' : 'bridge'; });
     for (const [a, b] of def.gallery || []) each(a, b, i => { this.flag[i] |= 2; });
     for (const [a, b] of def.ice || []) each(a, b, i => { this.flag[i] |= 4; });
-    this.mx = def.mirror ? -1 : 1; this.cuts = [...(def.cuts || []), ...(storm ? def.scuts || [] : [])].map(c => {
+    this.mx = def.mirror ? -1 : 1; this.sx = this.mx * (def.reverse ? -1 : 1); this.grav = def.grav || 1;
+    if (def.autoWall) for (let i = 0; i < N; i++) { const k = m.k[i]; if (Math.abs(k) > 1 / 62 && !(this.flag[i] & 3)) for (let q = -8; q <= 8; q++) { const j = mod(i + q, N); if (this.flag[j] & 3) continue; (k > 0 ? this.wallL : this.wallR)[j] = def.autoWall; } }
+    if (def.autoWall) for (let i = 0; i < N; i++) if (this.flag[i] & 2) this.wallL[i] = this.wallR[i] = def.autoWall; this.cuts = [...(def.cuts || []), ...(storm ? def.scuts || [] : [])].map(c => {
       const A = m.point(c.from * N, 0), B = m.point(c.to * N, 0);
       const D = Math.hypot(B.x - A.x, B.z - A.z) * .8, q = [], Q = 7; for (let i = 0; i <= Q; i++) { const t = i / Q, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 1 - h0, h3 = t3 - t2; q.push([h0 * A.x + h1 * D * Math.sin(A.yaw) + h2 * B.x + h3 * D * Math.sin(B.yaw), h0 * A.z + h1 * D * Math.cos(A.yaw) + h2 * B.z + h3 * D * Math.cos(B.yaw), lerp(A.y, B.y, t) - .02]); }
-      const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
+      const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.branch = !!c.branch; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
       each(c.from - .012, c.from + .03, i => { this.wallL[i] = this.wallR[i] = null; }); each(c.to - .03, c.to + .012, i => { this.wallL[i] = this.wallR[i] = null; });
       return p;
     });
-    this.ramps = def.ramps.map(([at, lat, w, len, h]) => ({ i: at * N, lat, w, len: len / m.ds, h }));
+    this.ramps = def.ramps.map(([at, lat, w, len, h, osc]) => ({ i: at * N, lat, w, len: len / m.ds, h, h0: h, osc }));
     this.pads = def.pads.map(([at, lat]) => ({ i: at * N, lat, w: 2.6, len: 7 / m.ds }));
     this.orbs = [];
     for (const at of def.orbs) { const n = 5, hw = def.hw; for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * (hw * 1.55 / (n - 1)); const p = m.point(at * N, lat); this.orbs.push({ x: p.x, y: p.y + 1.25, z: p.z, i: at * N, lat, t: 0 }); } }
@@ -135,8 +145,8 @@ export class Track {
   }
   makeHaz(def) {
     const N = this.N, L = []; for (const h of def.haz) {
-      if (h.type === 'wave') L.push({ ...h, i0: h.at * N, len: 44 / this.main.ds }); else if (h.type === 'log') L.push({ ...h, i: h.at * N });
-      else if (h.type === 'truck') for (let k = 0; k < h.n; k++) L.push({ type: 'truck', s: h.s, lat: 5 * h.s, i0: N * (.16 + .68 * k / (h.n - 1)), v: 15, col: k });
+      if (h.type === 'wave') L.push({ ...h, i0: h.at * N, len: 44 / this.main.ds }); else if (h.type === 'log') L.push({ ...h, i: h.at * N }); else if (h.type === 'gate' || h.type === 'spin' || h.type === 'fall') L.push({ ...h, i: h.at * N, ...this.main.point(h.at * N, 0) });
+      else if (h.type === 'truck') for (let k = 0; k < h.n; k++) L.push({ type: 'truck', skin: h.skin, s: h.s, lat: 5 * h.s, i0: N * (.16 + .68 * k / (h.n - 1)), v: 15, col: k });
       else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 3.6 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.7 }); }
     } return L;
   }
@@ -209,11 +219,11 @@ export class Track {
     const m = this.main, N = this.N, o = this._o; let onCut = null, cutF = 0;
     m.locate(x, z, k.i, 24, o); let mi = o.i, lat = o.lat; const hw = this.def.hw, al = Math.abs(lat), i = Math.floor(mi) % N;
     out.cut = null; out.wall = 0;
-    if (al > hw - .2 && !(this.flag[i] & 1)) for (const c of this.cuts) {
+    if (al > hw - .2 && (!(this.flag[i] & 1) || al > hw + 1.2)) for (const c of this.cuts) {
       if (c.storm && !this.open) continue; c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
     }
     if (onCut && (al > hw)) {
-      const t = cutF / (onCut.M - 1); out.cut = onCut; out.cutI = cutF; out.prog = lerp(onCut.from, onCut.to, t); out.surf = 'dirt';
+      const t = cutF / (onCut.M - 1); out.cut = onCut; out.cutI = cutF; out.prog = lerp(onCut.from, onCut.to, t); out.surf = onCut.branch ? 'road' : 'dirt';
       out.y = onCut.get(onCut.y, cutF); out.lat = this._c.lat; k.i = out.prog; out.road = true; out.mainLat = lat;
       return out;
     }

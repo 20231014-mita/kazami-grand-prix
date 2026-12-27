@@ -42,11 +42,34 @@ export const ITEMS = {
   shield: { name: '風のバリア', hint: '攻撃を1回防ぐ' },
   storm: { name: '雷雲', hint: '前にいる全員を減速' },
   rocket: { name: '流星ロケット', hint: '自動操縦で一気に追い上げ' },
-  twister: { name: 'つむじ風', hint: '1位を追って巻き上げる。加速かバリアで防げる' }
+  twister: { name: 'つむじ風', hint: '1位を追って巻き上げる。加速かバリアで防げる' },
+  tornado: { name: '竜巻', hint: '前方の路面に竜巻を起こす。触れた相手を巻き上げる' },
+  tail: { name: '追い風', hint: '6秒間、最高速が上がり風の力も溜まる' },
+  magnet: { name: '磁石', hint: '周りのコインを集め、前の車へ引き寄せられる' },
+  decoy: { name: '分身', hint: '左右の分身が、飛んでくる攻撃を2回まで引き受ける' },
+  ghost: { name: '透明化', hint: '5秒間、車・罠・攻撃をすり抜ける' },
+  mirror: { name: '反射シールド', hint: '飛んできた攻撃を撃った相手へ跳ね返す' },
+  slowf: { name: 'スローフィールド', hint: '後ろに減速する空間を8秒残す' },
+  gust: { name: '突風', hint: '前方と周囲の車を道の外側へ押し流す' },
+  spring: { name: '大跳躍', hint: '高く跳んで滑空する。罠や混戦を飛び越える' },
+  steal: { name: '横取り', hint: '前を走る相手のアイテムを奪う' }
 };
+/* mul=全員の速さ ai=CPUの実力 rb=追いつき補正の強さ err=ミスの頻度 cut=近道を使う割合 just=ドリフトの正確さ */
 export const CLASSES = [
-  { id: 0, name: 'ビギナー', mul: .84, ai: .93 },
-  { id: 1, name: 'ノーマル', mul: 1, ai: .985 },
-  { id: 2, name: 'ハード', mul: 1.16, ai: 1.035 }
+  { id: 0, name: 'ビギナー', mul: .84, ai: .895, rb: 1.25, err: .11, cut: 0, just: .1 },
+  { id: 1, name: 'ノーマル', mul: 1, ai: .985, rb: .9, err: .055, cut: .12, just: .25 },
+  { id: 2, name: 'ハード', mul: 1.16, ai: 1.018, rb: .75, err: .028, cut: .3, just: .45 },
+  { id: 3, name: 'エキスパート', mul: 1.23, ai: 1.032, rb: .5, err: .014, cut: .5, just: .7 },
+  { id: 4, name: 'レジェンド', mul: 1.29, ai: 1.05, rb: .3, err: .005, cut: .75, just: .95 }
 ];
+/* CPUの性格。line=走行ラインのばらつき drift=ドリフトを始める早さ err=ミス倍率 atk=攻撃の積極さ def=防御の優先 risk=近道や無理な追い抜き v=直線での粘り */
+export const PERSONA = {
+  attack: { name: '攻撃型', line: 1.1, drift: 1, err: 1.1, atk: 1.8, def: .5, risk: 1, v: 0 },
+  guard: { name: '防御型', line: .7, drift: .9, err: .7, atk: .6, def: 2, risk: .5, v: -.002 },
+  tech: { name: '技術型', line: .5, drift: 1.35, err: .5, atk: .9, def: 1, risk: 1, v: 0 },
+  speed: { name: 'スピード型', line: .8, drift: .85, err: 1.2, atk: .7, def: .8, risk: .8, v: .006 },
+  dare: { name: '挑戦型', line: 1.3, drift: 1.15, err: 1.5, atk: 1.2, def: .6, risk: 2.2, v: .002 }
+};
+const PK = ['tech', 'guard', 'attack', 'guard', 'dare', 'speed', 'speed', 'guard', 'tech', 'dare', 'attack', 'attack'];
+CHARS.forEach((c, i) => { c.per = PK[i]; }); RIVALS.forEach((c, i) => { c.per = PK[(i * 5 + 2) % 12]; });
 export const pointsFor = (place, n) => { const t = n > 16 ? [15, 13, 12, 11, 10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1, 0] : n > 8 ? [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1] : [10, 8, 6, 5, 4, 3, 2, 1]; return t[place - 1] || 0; };
