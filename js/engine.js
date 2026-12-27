@@ -1,7 +1,7 @@
 // レンダラー、共通シェーダー、ポスト処理、ジオメトリ結合
 import * as THREE from 'three';
 export const U = {   // 全マテリアル共通ユニフォーム
-  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() },
+  uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() },
   uFog: { value: new THREE.Vector4(.001, 0, .02, 1) }, uGMap: { value: null }, uGRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uGAmt: { value: 1 }, uShC: { value: new THREE.Vector3() }, uRefl: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uFlash: { value: 0 }
 };
 const FOG_PARS = `uniform float uTime,uGAmt,uFlash;uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uShC;uniform vec4 uFog,uGRect;uniform sampler2D uGMap;varying vec3 vWp;
@@ -16,7 +16,7 @@ export function patch(mat, o = {}) {
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, o.uniforms || {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float uTime;\n${o.vpars || ''}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float uTime;uniform vec3 uWind;\n${o.vpars || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vert || ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n{vec4 _w=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n_w=instanceMatrix*_w;\n#endif\nvWp=(modelMatrix*_w).xyz;}`);
     if (o.vnorm) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vnorm}`);
@@ -99,15 +99,15 @@ const VS = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(
 export class Post {
   constructor(r) {
     this.r = r; this.scene = new THREE.Scene(); this.cam = new THREE.Camera(); this.q = new THREE.Mesh(tri(), null); this.q.frustumCulled = false; this.scene.add(this.q); this.mips = [];
-    const S = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
+    const S = (fs, u) => new THREE.ShaderMaterial({ vertexShader: fs.includes('vUv_') ? VS.replaceAll('vUv', 'vUv_') : VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
     this.down = S('varying vec2 vUv;uniform sampler2D t;uniform vec2 p;uniform float th;vec3 s(vec2 o){vec3 c=min(texture2D(t,vUv+o*p).rgb,vec3(24.));if(!(c.r+c.g+c.b>=0.))c=vec3(0.);if(th>0.){float l=max(c.r,max(c.g,c.b));c*=smoothstep(th*.75,th*1.6,l);}return c;}void main(){gl_FragColor=vec4(s(vec2(0))*.25+(s(vec2(1,1))+s(vec2(-1,1))+s(vec2(1,-1))+s(vec2(-1,-1)))*.125+(s(vec2(2,0))+s(vec2(-2,0))+s(vec2(0,2))+s(vec2(0,-2)))*.0625,1.);}', { t: { value: null }, p: { value: new THREE.Vector2() }, th: { value: 0 } });
     this.up = S('varying vec2 vUv;uniform sampler2D t;uniform vec2 p;void main(){vec3 c=vec3(0);for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)c+=texture2D(t,vUv+vec2(x,y)*p).rgb*(x==0?2.:1.)*(y==0?2.:1.);gl_FragColor=vec4(c/16.,1.);}', { t: { value: null }, p: { value: new THREE.Vector2() } }); this.up.blending = THREE.AdditiveBlending; this.up.transparent = true;
-    this.fin = S(`varying vec2 vUv;uniform sampler2D t,b;uniform float bl,blur,exp_,vig,sat,time,flash,asp;uniform vec2 sun;uniform vec3 tint,sunc;
+    this.fin = S(`varying vec2 vUv_;uniform sampler2D t,b;uniform float flip,bl,blur,exp_,vig,sat,time,flash,asp;uniform vec2 sun;uniform vec3 tint,sunc;
 vec3 aces(vec3 v){const mat3 a=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);v=a*v;v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);return clamp(b*v,0.,1.);}
-void main(){vec2 c=vUv-vec2(.5,.46);float r=length(c*vec2(1.,1.));vec3 o;if(blur>.002){o=vec3(0);float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);float k=blur*smoothstep(.12,.75,r);for(int i=0;i<8;i++){float s=(float(i)+j)/8.;o+=texture2D(t,vUv-c*k*s).rgb;}o/=8.;}else o=texture2D(t,vUv).rgb;
+void main(){vec2 vUv=vec2(mix(vUv_.x,1.-vUv_.x,flip),vUv_.y);vec2 c=vUv-vec2(.5,.46);float r=length(c*vec2(1.,1.));vec3 o;if(blur>.002){o=vec3(0);float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);float k=blur*smoothstep(.12,.75,r);for(int i=0;i<8;i++){float s=(float(i)+j)/8.;o+=texture2D(t,vUv-c*k*s).rgb;}o/=8.;}else o=texture2D(t,vUv).rgb;
 o+=texture2D(b,vUv).rgb*bl;o*=exp_;o*=tint;o=aces(o);float l=dot(o,vec3(.2126,.7152,.0722));o=mix(vec3(l),o,sat);o=mix(o,o*o*(3.-2.*o),.22);o*=1.-vig*smoothstep(.35,.95,r);o+=flash;
 o=mix(o*12.92,1.055*pow(max(o,0.),vec3(1./2.4))-.055,step(.0031308,o));o+=(fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453)-.5)*.014;gl_FragColor=vec4(o,1.);}`,
-      { t: { value: null }, b: { value: null }, bl: { value: .1 }, blur: { value: 0 }, exp_: { value: 1 }, vig: { value: .35 }, sat: { value: 1.08 }, time: { value: 0 }, flash: { value: 0 }, asp: { value: 1 }, sun: { value: new THREE.Vector2() }, tint: { value: new THREE.Color(1, 1, 1) }, sunc: { value: new THREE.Color() } });
+      { t: { value: null }, b: { value: null }, bl: { value: .1 }, blur: { value: 0 }, exp_: { value: 1 }, flip: { value: 0 }, vig: { value: .35 }, sat: { value: 1.08 }, time: { value: 0 }, flash: { value: 0 }, asp: { value: 1 }, sun: { value: new THREE.Vector2() }, tint: { value: new THREE.Color(1, 1, 1) }, sunc: { value: new THREE.Color() } });
   }
   size(w, h, samples, bloom) {
     this.dispose(); this.w = w; this.h = h; this.bloom = bloom; this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples }); U.uRes.value.set(w, h);
@@ -121,6 +121,6 @@ o=mix(o*12.92,1.055*pow(max(o,0.),vec3(1./2.4))-.055,step(.0031308,o));o+=(fract
       this.mips.forEach((m, i) => { this.down.uniforms.t.value = src.texture; this.down.uniforms.p.value.set(1 / src.width, 1 / src.height); this.down.uniforms.th.value = i ? 0 : (o.th || 1.1); this.pass(this.down, m); src = m; });
       for (let i = this.mips.length - 1; i > 0; i--) { const m = this.mips[i]; this.up.uniforms.t.value = m.texture; this.up.uniforms.p.value.set(1 / m.width, 1 / m.height); this.pass(this.up, this.mips[i - 1], false); }
     }
-    const u = this.fin.uniforms; u.t.value = this.rt.texture; u.b.value = this.bloom ? this.mips[0].texture : null; u.bl.value = this.bloom ? (o.bloom ?? .12) : 0; u.blur.value = o.blur || 0; u.exp_.value = o.exp || 1; u.flash.value = o.flash || 0; u.time.value = (o.time || 0) % 10; if (o.view) { r.setViewport(...o.view); r.setScissor(...o.view); r.setScissorTest(true); } this.pass(this.fin, o.to || null); if (o.view) r.setScissorTest(false);
+    const u = this.fin.uniforms; u.t.value = this.rt.texture; u.b.value = this.bloom ? this.mips[0].texture : null; u.bl.value = this.bloom ? (o.bloom ?? .12) : 0; u.blur.value = o.blur || 0; u.exp_.value = o.exp || 1; u.flash.value = o.flash || 0; u.flip.value = o.flip ? 1 : 0; u.time.value = (o.time || 0) % 10; if (o.view) { r.setViewport(...o.view); r.setScissor(...o.view); r.setScissorTest(true); } this.pass(this.fin, o.to || null); if (o.view) r.setScissorTest(false);
   }
 }

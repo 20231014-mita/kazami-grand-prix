@@ -40,13 +40,13 @@ export const ITEMS = {
   homing: { name: '追尾ドローン', hint: '前の1台を追いかける' },
   oil: { name: 'オイル缶', hint: '後ろに落とすか、前へ投げる' },
   shield: { name: '風のバリア', hint: '攻撃を1回防ぐ' },
-  storm: { name: 'かみなり雲', hint: '前にいる全員を減速' },
+  storm: { name: '雷雲', hint: '前にいる全員を減速' },
   rocket: { name: '流星ロケット', hint: '自動操縦で一気に追い上げ' },
   twister: { name: 'つむじ風', hint: '1位を追って巻き上げる。加速かバリアで防げる' }
 };
 export const CLASSES = [
-  { id: 0, name: 'のんびり', mul: .84, ai: .93 },
-  { id: 1, name: 'ふつう', mul: 1, ai: .985 },
-  { id: 2, name: '本気', mul: 1.16, ai: 1.035 }
+  { id: 0, name: 'ビギナー', mul: .84, ai: .93 },
+  { id: 1, name: 'ノーマル', mul: 1, ai: .985 },
+  { id: 2, name: 'ハード', mul: 1.16, ai: 1.035 }
 ];
 export const pointsFor = (place, n) => { const t = n > 16 ? [15, 13, 12, 11, 10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1, 0] : n > 8 ? [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1] : [10, 8, 6, 5, 4, 3, 2, 1]; return t[place - 1] || 0; };

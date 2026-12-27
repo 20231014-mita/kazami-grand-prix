@@ -15,7 +15,7 @@ export const COURSES = [
     walls: [[.265, .36, -1, 'rail'], [.265, .36, 1, 'rail'], [.80, .99, 1, 'rail'], [.0, .165, 1, 'rail'], [.44, .5, 1, 'tire'], [.55, .60, 1, 'tire']],
     pads: [[.145, 0], [.415, 3], [.60, -3], [.775, 0]], ramps: [[.565, 0, 6, 7, 1.7], [.93, -3, 4.5, 7, 1.8]],
     orbs: [.085, .305, .535, .72, .875], drafts: [[.618, 0]], haz: [{ type: 'wave', at: .112, s: 1, per: 11, ph: 0 }, { type: 'wave', at: .952, s: 1, per: 11, ph: 5 }],
-    cuts: [{ from: .342, to: .432, hw: 3.6 }],
+    tornado: [.71, 0], scuts: [{ from: .52, to: .66, hw: 3.6, storm: 1 }], cuts: [{ from: .342, to: .432, hw: 3.6 }],
     natural(n) { return (x, z) => {
       const bay = 95 * Math.exp(-(((x - 225) / 52) ** 2)), zc = 186 + 14 * n.n2(x * .006, 3) - bay + (x > 280 ? (x - 280) * -.75 : 0) - (x < -250 ? (-250 - x) * .55 : 0);
       const d = zc - z, land = d > 0 ? Math.min(d * .16, 11) + smooth(50, 260, d) * 16 : Math.max(d * .3, -16);
@@ -29,7 +29,7 @@ export const COURSES = [
     walls: [[.15, .25, 1, 'wood'], [.28, .33, -1, 'wood'], [.40, .54, 1, 'wood'], [.65, .75, 1, 'wood'], [.80, .84, -1, 'wood'], [.90, .98, 1, 'wood']],
     pads: [[.12, 0], [.36, 0], [.60, 0], [.76, 2]], ramps: [[.71, 0, 6, 7, 1.9], [.865, 0, 5.5, 7, 1.7]],
     orbs: [.07, .275, .475, .67, .84], drafts: [[.735, 0]], haz: [{ type: 'log', at: .105, s: 1, per: 6.5, ph: 0 }, { type: 'log', at: .375, s: -1, per: 6, ph: 3 }],
-    cuts: [{ from: .765, to: .868, hw: 3.4 }],
+    tornado: [.055, 0], scuts: [{ from: .392, to: .492, hw: 3.6, storm: 1 }], cuts: [{ from: .765, to: .868, hw: 3.4 }],
     natural(n) { return (x, z) => {
       const up = smooth(230, -210, z) * 48, gorge = Math.exp(-(((x + 8 + 26 * n.n2(z * .008, 7)) / 34) ** 2)) * smooth(40, -110, z) * smooth(-206, -190, z);
       const edge = smooth(270, 520, Math.hypot(x, z * 1.1));
@@ -42,7 +42,7 @@ export const COURSES = [
     bridges: [[.335, .505]], gallery: [],
     walls: [[0, 1, -1, 'conc'], [0, 1, 1, 'conc']],
     pads: [[.13, 0], [.315, 0], [.40, -3], [.70, 0], [.735, -3]], ramps: [[.60, -3.4, 4.4, 7, 1.6], [.905, -3.4, 4.4, 7, 1.7]],
-    orbs: [.09, .27, .47, .665, .85], drafts: [[.452, 0]], haz: [{ type: 'truck', n: 5, s: 1 }], cuts: [{ from: .176, to: .296, hw: 3.6, wall: 1 }],
+    orbs: [.09, .27, .47, .665, .85], drafts: [[.452, 0]], haz: [{ type: 'truck', n: 5, s: 1 }], tornado: [.06, 0], scuts: [{ from: .532, to: .65, hw: 3.6, wall: 1, storm: 1 }], cuts: [{ from: .176, to: .296, hw: 3.6, wall: 1 }],
     natural(n) { return (x, z) => { const d = 196 - z; return d > 0 ? 2.6 : Math.max(2.6 + d * 1.2, -12); }; }
   },
   {
@@ -52,7 +52,7 @@ export const COURSES = [
     walls: [[.13, .22, 1, 'ice'], [.50, .60, 1, 'ice'], [.69, .745, 1, 'ice'], [.79, .82, -1, 'ice'], [.89, .97, 1, 'ice']],
     pads: [[.115, 0], [.315, 0], [.56, 0], [.86, 0]], ramps: [[.655, 0, 6.5, 8, 2.1], [.885, 0, 5.5, 7, 1.8], [.255, 0, 5, 7, 1.6]],
     orbs: [.07, .235, .335, .60, .815], drafts: [[.676, 0]], haz: [{ type: 'ice', a: .36, b: .465, n: 8, s: 1 }],
-    cuts: [{ from: .742, to: .858, hw: 3.5 }],
+    tornado: [.05, 0], scuts: [{ from: .138, to: .232, hw: 3.6, storm: 1 }], cuts: [{ from: .742, to: .858, hw: 3.5 }],
     natural(n) { return (x, z) => {
       const lake = Math.hypot((x - 60) / 105, (z + 46) / 78), edge = smooth(290, 540, Math.hypot(x, z));
       let h = 10 + n.fbm(x * .008, z * .008, 4) * 16 + smooth(-60, -260, z) * 14 + edge * (110 * n.ridge(x * .0042, z * .0042, 5) - 14);
@@ -104,7 +104,8 @@ export const mirrorDef = d => ({ ...d, _t: null, mirror: true, pts: d.pts.map(p 
 export function waveAt(h, t, hw) { const p = mod(t + h.ph, h.per), far = hw + 9; if (p < 1.6) return { edge: far - 1.5 * smooth(0, 1.6, p), k: .35 * p / 1.6, warn: true }; if (p < 2.5) return { edge: lerp(far - 1.5, -hw * .3, smooth(1.6, 2.5, p)), k: 1 }; if (p < 4.6) return { edge: lerp(-hw * .3, far, smooth(2.9, 4.6, p)), k: 1 - smooth(2.7, 4.6, p) }; return { edge: far, k: 0 }; }
 
 export class Track {
-  constructor(def) {
+  constructor(def, storm = false) {
+    this.storm = storm; this.open = false; // 嵐の近道は最終ラップまで閉じている
     this.def = def; this.noise = makeNoise(def.seed);
     const m = this.main = new Path(def.pts, def.hw, true); this.N = m.N; this.L = m.L;
     const N = m.N;
@@ -116,10 +117,10 @@ export class Track {
     for (const [a, b] of def.bridges) each(a, b, i => { this.flag[i] |= 1; this.wallL[i] = this.wallR[i] = def.id === 'neon' ? 'conc' : 'bridge'; });
     for (const [a, b] of def.gallery || []) each(a, b, i => { this.flag[i] |= 2; });
     for (const [a, b] of def.ice || []) each(a, b, i => { this.flag[i] |= 4; });
-    this.mx = def.mirror ? -1 : 1; this.cuts = (def.cuts || []).map(c => {
+    this.mx = def.mirror ? -1 : 1; this.cuts = [...(def.cuts || []), ...(storm ? def.scuts || [] : [])].map(c => {
       const A = m.point(c.from * N, 0), B = m.point(c.to * N, 0);
       const D = Math.hypot(B.x - A.x, B.z - A.z) * .8, q = [], Q = 7; for (let i = 0; i <= Q; i++) { const t = i / Q, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 1 - h0, h3 = t3 - t2; q.push([h0 * A.x + h1 * D * Math.sin(A.yaw) + h2 * B.x + h3 * D * Math.sin(B.yaw), h0 * A.z + h1 * D * Math.cos(A.yaw) + h2 * B.z + h3 * D * Math.cos(B.yaw), lerp(A.y, B.y, t) - .02]); }
-      const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
+      const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
       each(c.from - .012, c.from + .03, i => { this.wallL[i] = this.wallR[i] = null; }); each(c.to - .03, c.to + .012, i => { this.wallL[i] = this.wallR[i] = null; });
       return p;
     });
@@ -128,7 +129,7 @@ export class Track {
     this.orbs = [];
     for (const at of def.orbs) { const n = 5, hw = def.hw; for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * (hw * 1.55 / (n - 1)); const p = m.point(at * N, lat); this.orbs.push({ x: p.x, y: p.y + 1.25, z: p.z, i: at * N, lat, t: 0 }); } }
     this.buildTerrain(); this.buildLine();
-    this.drafts = def.drafts.map(([at, lat]) => ({ i: at * N, lat, w: 3.2 })); this.haz = this.makeHaz(def); this.makeCoins();
+    this.drafts = def.drafts.map(([at, lat]) => ({ i: at * N, lat, w: 3.2 })); this.haz = this.makeHaz(def); this.makeWind(); this.makeCoins();
     this.colliders = new Map();
     this._o = {}; this._c = {};
   }
@@ -139,6 +140,18 @@ export class Track {
       else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 3.6 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.7 }); }
     } return L;
   }
+  /* 風のリング・風の道・風見鶏の位置 */
+  makeWind() {
+    const N = this.N, m = this.main, hw = this.def.hw; const busy = [...this.orbs.map(o => [o.i, 8]), ...this.pads.map(p => [p.i, 8]), ...this.ramps.map(r => [r.i, 12]), ...this.drafts.map(d => [d.i + 20, 34]), ...this.haz.filter(h => h.i0 == null || h.type === 'wave').map(h => [h.i ?? h.i0 + 11, 16])];
+    const free = (i, r) => !busy.some(([b, q]) => Math.abs(this.delta(b, i)) < q + r), ok = i => Math.abs(m.k[mod(i, N)]) < 1 / 70;
+    this.rings = []; this.lanes = []; this.vanes = [];
+    for (let i = 60; i < N - 40 && this.lanes.length < 4; i += 7) { if (![0, 8, 16, 24, 32].every(q => ok(i + q))) continue; if (this.lanes.some(l => Math.abs(this.delta(l.i, i)) < N / 7)) continue; this.lanes.push({ i, len: 34 }); }
+    for (let i = 40; i < N - 20 && this.rings.length < 5; i += 5) { if (!free(i, 5) || !ok(i) || this.flag[i] & 2 || this.rings.some(r => Math.abs(this.delta(r.i, i)) < N / 7)) continue; const lat = (this.rings.length % 2 ? 1 : -1) * hw * .42, p = m.point(i, lat); this.rings.push({ i, lat, x: p.x, y: p.y + 1.7, z: p.z, yaw: p.yaw }); }
+    for (let q = 0; q < 14; q++) { const i = Math.floor((q + .5) / 14 * N), s = m.k[i] > 0 ? -1 : 1, lat = s * (hw + 3.4), p = m.point(i, lat); if (this.flag[i] & 3) continue; if (this.cuts.some(c => { const o = {}; c.locate(p.x, p.z, null, 0, o); return o.dist < c.w + 3; })) continue; this.vanes.push({ x: p.x, z: p.z, y: Math.max(lerp(p.y, this.terrain(p.x, p.z), .7), this.terrain(p.x, p.z)) }); }
+    const t = this.def.tornado; this.tornado = this.storm && t ? { i: t[0] * N, lat: t[1] * this.mx, w: 3.8, tor: true } : null;
+  }
+  /* 風向き a のとき、風の道が道のどちら側にできるか */
+  laneLat(l, a) { const yaw = Math.atan2(this.main.tx[mod(l.i + 12, this.N)], this.main.tz[mod(l.i + 12, this.N)]); return (Math.sin(a - yaw) > 0 ? -1 : 1) * this.def.hw * .55; }
   makeCoins() { // 風車コイン：走行ライン沿いと、上昇気流の先の空中
     const N = this.N, m = this.main, C = this.coins = [], hw = this.def.hw, busy = [...this.orbs.map(o => [o.i, 9]), ...this.pads.map(p => [p.i, 9]), ...this.ramps.map(r => [r.i, 14]), ...this.drafts.map(d => [d.i + 34, 46]), ...this.haz.filter(h => h.i0 == null || h.type === 'wave').map(h => [h.i ?? h.i0 + 11, 16])]; let q = 0;
     for (let i = 26; i < N - 30; i += 12) { if (busy.some(([b, r]) => Math.abs(this.delta(b, i + 6)) < r + 6)) continue; if (q++ % 3 === 2) { i += 20; continue; } const base = [0, .45, -.45, .2, -.6][q % 5] * hw; for (let k = 0; k < 5; k++) { const f = i + k * 3, lat = clamp(this.line[mod(f, N)] * .7 + base * .8, -hw + 1.4, hw - 1.4), p = m.point(f, lat); C.push({ x: p.x, y: p.y + .85, z: p.z, i: mod(f, N) }); } i += 26; }
@@ -197,7 +210,7 @@ export class Track {
     m.locate(x, z, k.i, 24, o); let mi = o.i, lat = o.lat; const hw = this.def.hw, al = Math.abs(lat), i = Math.floor(mi) % N;
     out.cut = null; out.wall = 0;
     if (al > hw - .2 && !(this.flag[i] & 1)) for (const c of this.cuts) {
-      c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
+      if (c.storm && !this.open) continue; c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
     }
     if (onCut && (al > hw)) {
       const t = cutF / (onCut.M - 1); out.cut = onCut; out.cutI = cutF; out.prog = lerp(onCut.from, onCut.to, t); out.surf = 'dirt';

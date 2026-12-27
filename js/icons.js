@@ -1,12 +1,13 @@
-// アイテムのアイコン（SVG 64x64）
-const can = (c, x = 0) => `<g transform="translate(${x} 0)"><rect x="20" y="14" width="24" height="40" rx="5" fill="${c}"/><rect x="20" y="14" width="8" height="40" rx="4" fill="#fff" opacity=".35"/><rect x="22" y="9" width="20" height="7" rx="3" fill="#dfe4e8"/><path d="M34 21 25 36h7l-3 12 11-16h-7l4-11z" fill="#fff"/></g>`;
+// アイテムのアイコン（線画 64x64、色は文字色に従う）
+const g = d => `<g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+const can = (x, k = 1) => `<g transform="translate(${x} ${32 - 32 * k}) scale(${k})"><path d="M22 16h20v38H22zM25 10h14v6H25zM34 23l-7 12h10l-7 12"/></g>`;
 export const ICON = {
-  boost: can('#e8432d'), triple: `<g transform="translate(-13 6) scale(.8)">${can('#e8432d')}</g><g transform="translate(26 6) scale(.8)">${can('#e8432d')}</g><g transform="translate(5 -1) scale(.86)">${can('#ff7a1f')}</g>`,
-  ball: '<circle cx="32" cy="32" r="22" fill="#f6f2ea"/><path d="M32 10a22 22 0 0 0-19 11q19 11 38 0a22 22 0 0 0-19-11zM13 43q19-11 38 0a22 22 0 0 1-38 0z" fill="#e0402a"/><circle cx="24" cy="23" r="4" fill="#fff"/>',
-  homing: '<path d="M14 18 32 32 50 18M14 48 32 32 50 48" stroke="#9aa4b0" stroke-width="5" fill="none"/><g fill="none" stroke="#ffbf1f" stroke-width="4"><circle cx="13" cy="17" r="8"/><circle cx="51" cy="17" r="8"/><circle cx="13" cy="49" r="8"/><circle cx="51" cy="49" r="8"/></g><rect x="21" y="23" width="22" height="20" rx="8" fill="#dfe6ee"/><circle cx="32" cy="33" r="6" fill="#e8432d"/><circle cx="30" cy="31" r="2" fill="#fff"/>',
-  oil: '<path d="M6 50q4-9 16-7 8-8 20-1 14-2 16 6-2 9-26 9T6 50z" fill="#0b0a10"/><path d="M14 50q8-4 16-2" stroke="#8f7cff" stroke-width="3" fill="none"/><g transform="rotate(-24 34 26)"><rect x="22" y="8" width="24" height="32" rx="4" fill="#c7321f"/><path d="M22 18h24M22 30h24" stroke="#fff" stroke-width="3"/><path d="M34 19q5 6 0 10-5-4 0-10z" fill="#ffbf1f"/></g>',
-  shield: '<circle cx="32" cy="32" r="23" fill="#38b6e8" opacity=".35"/><circle cx="32" cy="32" r="23" fill="none" stroke="#7fe0ff" stroke-width="5"/><path d="M17 36q8-14 20-9 8 4 2 9-6 3-7-3M22 46q14 4 24-8" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>',
-  storm: '<path d="M17 36a11 11 0 0 1 1-22 15 15 0 0 1 28 3 10 10 0 0 1 1 19z" fill="#b9c6d6"/><path d="M34 28 21 45h9l-5 15 18-20h-10l7-12z" fill="#ffd21f" stroke="#8a5a00" stroke-width="1.5"/>',
-  twister: '<g fill="none" stroke-linecap="round"><path d="M10 14q22-9 44 0-10 9-38 5" stroke="#bff5df" stroke-width="7"/><path d="M17 27q17-6 30 0-7 7-24 4" stroke="#6fe0b4" stroke-width="6"/><path d="M24 39q10-4 17 0-4 5-12 3" stroke="#bff5df" stroke-width="5"/><path d="M31 49q5-1 6 2 0 5-6 7" stroke="#6fe0b4" stroke-width="4"/></g>',
-  rocket: '<path d="M44 8q12-2 12 0 2 12-14 28L30 46 18 34 28 22Q36 10 44 8z" fill="#f4f1ea"/><path d="M44 8q12-2 12 0 1 7-3 15L41 11z" fill="#e8432d"/><circle cx="40" cy="24" r="5" fill="#2d86b8"/><path d="M27 22 14 26l4 8zM42 37l-4 13-8-4z" fill="#e8432d"/><path d="M19 37Q8 42 8 56q14 0 19-11z" fill="#ffbf1f"/>'
+  boost: g(can(0)), triple: g(can(-13, .78) + can(7, .78) + can(27, .78)),
+  ball: g('<circle cx="32" cy="32" r="20"/><path d="M14 24q18 9 36 0M14 40q18-9 36 0"/>'),
+  homing: g('<circle cx="14" cy="17" r="7"/><circle cx="50" cy="17" r="7"/><circle cx="14" cy="49" r="7"/><circle cx="50" cy="49" r="7"/><path d="M19 22l6 5M45 22l-6 5M19 44l6-5M45 44l-6-5M24 26h16v14H24z"/><circle cx="32" cy="33" r="2.500"/>'),
+  oil: g('<path d="M20 9h24v30H20zM20 18h24M20 30h24M8 52q8-7 18-5 7-5 15 0 11-2 15 4-8 6-24 5T8 52z"/>'),
+  shield: g('<path d="M32 8 52 15v15q0 17-20 26Q12 47 12 30V15z"/><path d="M22 28h15a4 4 0 1 0-4-4M22 36h19a4 4 0 1 1-4 4"/>'),
+  storm: g('<path d="M18 38a11 11 0 0 1 1-22 14 14 0 0 1 26 3 9.500 9.500 0 0 1 2 19M35 28 25 43h12L28 57"/>'),
+  twister: g('<path d="M10 13q22-7 44 0M15 23q17 6 34 0M21 33q12 5 22 0M27 42q8 4 13 0M31 51q4 2 5-1"/>'),
+  rocket: g('<path d="M50 10q4 20-12 34l-9 4-13-13 4-9Q34 8 50 10zM29 48l2 9 9-8 1-8M16 35l-9-2 8-9 8-1M13 44q-6 4-6 13 9 0 13-6"/><circle cx="37" cy="24" r="4.500"/>')
 };
