@@ -1,7 +1,10 @@
 // アイテムのアイコン（線画 64x64、色は文字色に従う）
-const g = d => `<g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+/* 種類ごとに色を変えた札。赤=攻撃 紫=罠 橙=加速 青=守り 緑=補助 */
+const g = d => d, BG = { r: ['#ff7a66', '#d81f1f'], p: ['#c08aff', '#6a2cc8'], o: ['#ffc24a', '#f07800'], b: ['#6ac4ff', '#1668d8'], g: ['#7be89a', '#129a4e'] };
+export const KIND = { ball: 'r', homing: 'r', storm: 'r', twister: 'r', tornado: 'r', gust: 'r', oil: 'p', slowf: 'p', boost: 'o', triple: 'o', rocket: 'o', tail: 'o', spring: 'o', shield: 'b', mirror: 'b', decoy: 'b', ghost: 'b', magnet: 'g', steal: 'g' };
+export const KNAME = { r: '攻撃', p: '罠', o: '加速', b: '守り', g: '補助' };
 const can = (x, k = 1) => `<g transform="translate(${x} ${32 - 32 * k}) scale(${k})"><path d="M22 16h20v38H22zM25 10h14v6H25zM34 23l-7 12h10l-7 12"/></g>`;
-export const ICON = {
+const RAW = {
   boost: g(can(0)), triple: g(can(-13, .78) + can(7, .78) + can(27, .78)),
   ball: g('<circle cx="32" cy="32" r="20"/><path d="M14 24q18 9 36 0M14 40q18-9 36 0"/>'),
   homing: g('<circle cx="14" cy="17" r="7"/><circle cx="50" cy="17" r="7"/><circle cx="14" cy="49" r="7"/><circle cx="50" cy="49" r="7"/><path d="M19 22l6 5M45 22l-6 5M19 44l6-5M45 44l-6-5M24 26h16v14H24z"/><circle cx="32" cy="33" r="2.500"/>'),
@@ -21,3 +24,5 @@ export const ICON = {
   spring: g('<path d="M18 54h28M20 48l24-5M44 43l-24-6M20 37l24-6M44 31l-24-6M32 20V6M24 13l8-8 8 8"/>'),
   steal: g('<path d="M8 40V28l5-7h12l5 7v12zM36 26h18M46 17l9 9-9 9"/><circle cx="14" cy="45" r="4"/><circle cx="26" cy="45" r="4"/>')
 };
+
+export const ICON = Object.fromEntries(Object.entries(RAW).map(([k, d]) => { const [a, b] = BG[KIND[k]], P = w => `fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"`; return [k, `<rect x="2" y="2" width="60" height="60" rx="17" fill="${b}"/><path d="M19 2h26a17 17 0 0 1 17 17v9Q32 40 2 28v-9A17 17 0 0 1 19 2z" fill="${a}"/><g transform="translate(32 32) scale(.76) translate(-32 -32)"><g ${P(12)} stroke="#141c48">${d}</g><g ${P(5.6)} stroke="#fff">${d}</g></g>`]; }));

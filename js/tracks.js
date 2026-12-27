@@ -52,7 +52,7 @@ export const COURSES = [
     bridges: [], gallery: [], ice: [[.345, .475]],
     walls: [[.13, .22, 1, 'ice'], [.50, .60, 1, 'ice'], [.69, .745, 1, 'ice'], [.79, .82, -1, 'ice'], [.89, .97, 1, 'ice']],
     pads: [[.115, 0], [.315, 0], [.56, 0], [.86, 0]], ramps: [[.655, 0, 6.5, 8, 2.1], [.885, 0, 5.5, 7, 1.8], [.255, 0, 5, 7, 1.6]],
-    orbs: [.07, .235, .335, .60, .815], drafts: [[.676, 0]], haz: [{ type: 'ice', a: .36, b: .465, n: 8, s: 1 }],
+    orbs: [.07, .235, .335, .60, .815], drafts: [[.676, 0]], haz: [{ type: 'ice', a: .36, b: .465, n: 6, s: 1 }],
     tornado: [.05, 0], scuts: [{ from: .138, to: .232, hw: 3.6, storm: 1 }], cuts: [{ from: .742, to: .858, hw: 3.5 }],
     natural(n) { return (x, z) => {
       const lake = Math.hypot((x - 60) / 105, (z + 46) / 78), edge = smooth(290, 540, Math.hypot(x, z));
@@ -127,7 +127,7 @@ export class Track {
     for (const [a, b] of def.ice || []) each(a, b, i => { this.flag[i] |= 4; });
     this.mx = def.mirror ? -1 : 1; this.sx = this.mx * (def.reverse ? -1 : 1); this.grav = def.grav || 1;
     if (def.autoWall) for (let i = 0; i < N; i++) { const k = m.k[i]; if (Math.abs(k) > 1 / 62 && !(this.flag[i] & 3)) for (let q = -8; q <= 8; q++) { const j = mod(i + q, N); if (this.flag[j] & 3) continue; (k > 0 ? this.wallL : this.wallR)[j] = def.autoWall; } }
-    if (def.autoWall) for (let i = 0; i < N; i++) if (this.flag[i] & 2) this.wallL[i] = this.wallR[i] = def.autoWall; this.cuts = [...(def.cuts || []), ...(storm ? def.scuts || [] : [])].map(c => {
+    if (def.autoWall) for (let i = 0; i < N; i++) if (this.flag[i] & 2) this.wallL[i] = this.wallR[i] = def.autoWall; this.windOn = false; this.windAt = { a: 0, s: 0 }; this.cuts = [...(def.cuts || []), ...(def.scuts || [])].map(c => {
       const A = m.point(c.from * N, 0), B = m.point(c.to * N, 0);
       const D = Math.hypot(B.x - A.x, B.z - A.z) * .8, q = [], Q = 7; for (let i = 0; i <= Q; i++) { const t = i / Q, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 1 - h0, h3 = t3 - t2; q.push([h0 * A.x + h1 * D * Math.sin(A.yaw) + h2 * B.x + h3 * D * Math.sin(B.yaw), h0 * A.z + h1 * D * Math.cos(A.yaw) + h2 * B.z + h3 * D * Math.cos(B.yaw), lerp(A.y, B.y, t) - .02]); }
       const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.branch = !!c.branch; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
@@ -135,6 +135,8 @@ export class Track {
       return p;
     });
     this.ramps = def.ramps.map(([at, lat, w, len, h, osc]) => ({ i: at * N, lat, w, len: len / m.ds, h, h0: h, osc }));
+    { const r = this.ramps.find(r => r.osc == null); if (r) { r.wind = 1; const p = m.point(r.i, r.lat); r.yaw = p.yaw; const q = m.point(r.i + r.len + 36 / m.ds, r.lat); this.sky = { x: q.x, y: q.y + 8.4, z: q.z, i: r.i + r.len + 36 / m.ds, lat: r.lat, yaw: q.yaw }; } }
+    for (const c of this.cuts) if (c.storm) { const a = c.point(6, 0), b = c.point(c.M - 7, 0); c.yaw = Math.atan2(b.x - a.x, b.z - a.z); }
     this.pads = def.pads.map(([at, lat]) => ({ i: at * N, lat, w: 2.6, len: 7 / m.ds }));
     this.orbs = [];
     for (const at of def.orbs) { const n = 5, hw = def.hw; for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * (hw * 1.55 / (n - 1)); const p = m.point(at * N, lat); this.orbs.push({ x: p.x, y: p.y + 1.25, z: p.z, i: at * N, lat, t: 0 }); } }
@@ -160,6 +162,8 @@ export class Track {
     for (let q = 0; q < 14; q++) { const i = Math.floor((q + .5) / 14 * N), s = m.k[i] > 0 ? -1 : 1, lat = s * (hw + 3.4), p = m.point(i, lat); if (this.flag[i] & 3) continue; if (this.cuts.some(c => { const o = {}; c.locate(p.x, p.z, null, 0, o); return o.dist < c.w + 3; })) continue; this.vanes.push({ x: p.x, z: p.z, y: Math.max(lerp(p.y, this.terrain(p.x, p.z), .7), this.terrain(p.x, p.z)) }); }
     const t = this.def.tornado; this.tornado = this.storm && t ? { i: t[0] * N, lat: t[1] * this.mx, w: 3.8, tor: true } : null;
   }
+  /* 風の門：近道の向きに風が吹いている間だけ開く。嵐の最終ラップは開いたまま */
+  gateOpen(c) { return this.open || this.windOn && Math.cos(this.windAt.a - c.yaw) * this.windAt.s > .22; }
   /* 風向き a のとき、風の道が道のどちら側にできるか */
   laneLat(l, a) { const yaw = Math.atan2(this.main.tx[mod(l.i + 12, this.N)], this.main.tz[mod(l.i + 12, this.N)]); return (Math.sin(a - yaw) > 0 ? -1 : 1) * this.def.hw * .55; }
   makeCoins() { // 風車コイン：走行ライン沿いと、上昇気流の先の空中
@@ -218,9 +222,9 @@ export class Track {
   surface(x, z, k, out) {
     const m = this.main, N = this.N, o = this._o; let onCut = null, cutF = 0;
     m.locate(x, z, k.i, 24, o); let mi = o.i, lat = o.lat; const hw = this.def.hw, al = Math.abs(lat), i = Math.floor(mi) % N;
-    out.cut = null; out.wall = 0;
+    const was = out.cut; out.cut = null; out.wall = 0;
     if (al > hw - .2 && (!(this.flag[i] & 1) || al > hw + 1.2)) for (const c of this.cuts) {
-      if (c.storm && !this.open) continue; c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
+      if (c.storm && was !== c && !this.gateOpen(c)) continue; c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
     }
     if (onCut && (al > hw)) {
       const t = cutF / (onCut.M - 1); out.cut = onCut; out.cutI = cutF; out.prog = lerp(onCut.from, onCut.to, t); out.surf = onCut.branch ? 'road' : 'dirt';

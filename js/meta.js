@@ -88,3 +88,21 @@ export const CHAL = [
 const GT = { place: v => v === 1 ? '優勝' : `${v}位以内`, done: () => '完走', nohit: v => v ? '被弾なし' : '', drift: v => `ドリフト${v}回`, just: v => `ジャスト${v}回`, coin: v => `コイン${v}枚`, ring: v => `光の輪${v}個`, pass: v => `${v}台追い抜き`, atk: v => `${v}回命中` };
 export const goalText = g => Object.entries(g).map(([k, v]) => GT[k](v)).filter(Boolean).join('、');
 export const goalOK = (g, r) => Object.entries(g).every(([k, v]) => k === 'place' ? r.place <= v : k === 'done' ? r.done : k === 'nohit' ? !v || !r.s.hits : k === 'coin' ? r.coins >= v : (k === 'just' ? r.s.perfect : k === 'atk' ? r.s.atk || 0 : r.s[k]) >= v);
+
+/* ---- 今日の1本 ---- */
+const DM = [['one', 'シングルレース'], ['one', 'シングルレース'], ['noitem', 'ノーアイテム'], ['surv', 'サバイバル'], ['drift', 'ドリフトバトル']];
+export const MEDAL = ['', '銅', '銀', '金'], medalOf = p => p === 1 ? 3 : p <= 3 ? 2 : p <= 6 ? 1 : 0;
+export function daily(id = dayNo()) { const r = rng(id * 31 + 11); for (let i = 0; i < 5; i++) r(); const m = DM[r.int(DM.length)], c = COURSES[r.int(COURSES.length)], w = r(), wx = m[0] === 'drift' ? 'n' : w < .28 ? 'storm' : w < .42 && !['space', 'aqua'].includes(c.id) ? 'rain' : 'n'; return { id: 'd' + id, day: id, kind: 'day', mode: m[0], c: c.id, cls: 1, num: r() < .2 ? 24 : 12, rev: r() < .3 ? 1 : 0, mir: r() < .2 ? 1 : 0, wx, goal: { place: 6 } }; }
+export const dayState = p => { const d = dayNo(); p.day ??= { id: 0, m: 0, st: 0 }; return { today: p.day.id === d, m: p.day.id === d ? p.day.m : 0, st: p.day.id === d || isYesterday(p.day.id, d) ? p.day.st : 0, n: { 3: p.t.md3 || 0, 2: p.t.md2 || 0, 1: p.t.md1 || 0 } }; };
+const toD = d => new Date(Math.floor(d / 1e4), Math.floor(d / 100) % 100 - 1, d % 100), isYesterday = (a, b) => a && Math.round((toD(b) - toD(a)) / 864e5) === 1;
+export function dayDone(p, e, place, ok) { const s = dayState(p), m = ok ? medalOf(place) : 0, pay = [0, 120, 250, 400]; let got = 0; if (p.day.id !== e.day) p.day = { id: e.day, m: 0, st: s.st + 1 }; if (m > p.day.m) { got = pay[m] - pay[p.day.m]; if (p.day.m) p.t['md' + p.day.m]--; p.t['md' + m] = (p.t['md' + m] || 0) + 1; p.day.m = m; p.wal += got; } return { m, got, st: p.day.st }; }
+
+/* ---- ライバル：先着された相手が、次のレースで名指しで挑んでくる ---- */
+export const SAY = {
+  attack: ['次は遠慮しない。覚悟しておけ', '今日は狙いが甘かったな', 'これが実力だ。また来い'], guard: ['崩せるものなら崩してみろ', '守りを抜かれたのは久しぶりだ', '焦りが見えたぞ'], tech: ['今度はラインの精度で差をつける', '……計算より速い', '詰めが甘い。映像を見直すといい'], speed: ['直線で並んだら、そこで終わりだ', 'まだ踏めたのか、そこで', '風を切る音、聞こえたか？'], dare: ['無茶をするのは、こっちの役目だ', '面白い！ もう一度だ', '賭けに勝ったのはこっちだな']
+};
+export function rivalPick(p, order, me) { const i = order.indexOf(me); const o = order[i + 1] || order[i - 1]; if (!o) return; p.rv = { id: o.char.id.replace(/2$/, '') === o.char.id ? o.char.id : o.char.id, lv: 1 }; }
+export function rivalDone(p, win) { const r = p.rv, L = r.lv; let coin = 0, up = 0, fin = 0; if (win) { coin = 60 * L; p.wal += coin; p.t.rvw = (p.t.rvw || 0) + 1; if (L >= 5) { (p.rvd ??= {})[r.id] = 1; fin = 1; p.rv = null; } else { r.lv++; up = 1; } } return { win, lv: L, id: r.id, coin, up, fin }; }
+ACH.push({ id: 'rv1', name: '受けて立つ', desc: '挑戦状のライバルに先着する', f: T('rvw'), n: 1 }, { id: 'rv5', name: '好敵手', desc: 'ライバル1人にレベル5まで勝ち切る', f: p => Object.keys(p.rvd || {}).length, n: 1 }, { id: 'day7', name: '一週間の約束', desc: '今日の1本を7日続ける', f: p => p.day?.st || 0, n: 7 }, { id: 'gold10', name: '金の棚', desc: '今日の1本で金を10個', f: T('md3'), n: 10 }, { id: 'prac', name: '基本のキ', desc: '練習コースを終える', f: p => p.prac ? 1 : 0, n: 1 }, { id: 'gho', name: '挑戦状の送り主', desc: '友だちのゴーストに勝つ', f: T('gho'), n: 1 });
+/* いちばん近い目標を1つ */
+export function nextGoal(p) { const L = []; for (const a of ACH) if (!p.ach[a.id] && a.n > 1) { const v = a.f(p); if (v > 0) L.push([v / a.n, `「${a.name}」まで`, a.desc, v, a.n]); } for (const g of ['day', 'week']) for (const q of p.md[g]?.l || []) if (!q.done && q.v) L.push([q.v / q.n + .05, g === 'day' ? 'デイリーミッション' : 'ウィークリーミッション', q.t.replace('#', q.n), q.v, q.n]); L.sort((a, b) => b[0] - a[0]); return L[0]; }

@@ -1,7 +1,7 @@
 // コースの3D世界：地形・道・水・植物・建物
 import * as THREE from 'three';
 import { clamp, lerp, smooth, sat, mod, rng, TAU } from './util.js';
-import { U, patch, Builder, M4, uber } from './engine.js';
+import { U, patch, Builder, M4, uber, DET } from './engine.js';
 import { makeSky } from './sky.js';
 import { THEMES, themeOf } from './themes.js';
 import { SHOULDER } from './tracks.js';
@@ -210,7 +210,8 @@ vec3 c=mix(shal,deep,1.-exp(-max(dep,0.)*.42));float wv=sin(dep*3.4-uTime*1.1+vn
       norm: 'if(!gl_FrontFacing)normal=-normal;{vec3 q=normalize((viewMatrix*vec4(vLn,0.)).xyz);normal=normalize(mix(normal,q,.96));}',
       lights: `{float oc=gmap(vWp.xz).a;float tr_=pow(max(dot(normalize(vWp-cameraPosition),uSunDir),0.),2.);reflectedLight.directDiffuse+=diffuseColor.rgb*uSunCol*(.03+${tuft ? '.03' : '.13'}*tr_)*mix(.4,1.,vL);reflectedLight.indirectDiffuse*=mix(.55,1.,vL);}` });
   }
-  treeGeo(type, seed) {
+  treeGeo(type, seed) { const f = DET.f; DET.f = this.q.treeD > 100 ? .75 : .5; try { return this.treeGeo_(type, seed); } finally { DET.f = f; } }
+  treeGeo_(type, seed) {
     const R = rng(seed), P = [], N = [], UV = [], L = [], I = [], bk = new Builder(); const v = new THREE.Vector3(), e = new THREE.Euler(), q = new THREE.Quaternion();
     const quad = (c, right, up, w, h, cell, nrm, l, bend = 0) => { const b = P.length / 3, u0 = (cell % 2) * .5 + .004, v1 = 1 - Math.floor(cell / 2) * .5 - .004, seg = bend ? 4 : 1; for (let j = 0; j <= seg; j++) for (const s of [-.5, .5]) { const t = j / seg; v.copy(c).addScaledVector(right, s * w).addScaledVector(up, -t * h); if (bend) v.y -= bend * t * t; P.push(v.x, v.y, v.z); N.push(nrm.x, nrm.y, nrm.z); UV.push(u0 + (s + .5) * .492, v1 - t * .492); L.push(l); } for (let j = 0; j < seg; j++) { const k = b + j * 2; I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } };
     let H = 8, rad = 3;
