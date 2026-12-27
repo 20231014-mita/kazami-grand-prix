@@ -1,0 +1,7 @@
+// お手本ゴーストを自動運転で作る（人間と同じ性能・同じ操作で走らせ、最速を残す）
+import fs from 'fs'; import { COURSES, Track } from '../js/tracks.js'; import { Race, seedSim } from '../js/sim.js'; import { CHARS, VEHICLES } from '../js/data.js';
+const out = {}, C = ['fox', 'cat', 'otter', 'rabbit'], V = ['tsubame', 'kamome', 'hayabusa'];
+for (const d of COURSES) { const t = new Track(d); for (const cls of [0, 1, 2]) { let best = null; for (let s = 0; s < 48; s++) { seedSim(s * 31 + cls); const c = CHARS.find(q => q.id === C[s % 4]), v = V[(s >> 2) % 3], r = new Race({ track: t, laps: 3, cls, mode: 'time', assist: true, entries: [{ char: c, veh: v, isPlayer: true }] }), k = r.player, g = []; k.startPress = -.1; k.ai.off = 0;
+  while (!k.finished && r.clock < 300) { if (r.clock >= 0 && g.length / 4 <= r.clock * 5) g.push(Math.round(k.x * 10), Math.round(k.y * 10), Math.round(k.z * 10), Math.round(k.yaw * 100)); const w = Object.setPrototypeOf({ ...k, input: { steer: 0, gas: 1, brake: 0, drift: false, item: false } }, Object.getPrototypeOf(k)); r.think(w, 1 / 60); k.ai.off *= .5; k.wantDrift = w.wantDrift; Object.assign(k.input, w.input); r.step(1 / 60); r.events.length = 0; }
+  if (k.finished && (!best || k.time < best.t)) best = { t: +k.time.toFixed(3), c: c.id, v, g }; } out[d.id + cls] = best; console.log(d.id, cls, best.t, best.c, best.v, best.g.length); } }
+fs.writeFileSync('js/ghosts.json', '[\n' + Object.entries(out).map(([k, v]) => JSON.stringify({ k, ...v })).join(',\n') + '\n]\n');

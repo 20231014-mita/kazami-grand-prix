@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>風見島グランプリ</title>
+<meta name="claude:search" content="風見島グランプリは、ブラウザで遊べるオリジナルの3Dカートレースゲームです。動物ドライバー12人と6種のマシンを選び、夕凪の海岸、紅葉の峠、雨上がりのネオン街、オーロラの氷原を走ります。ドリフト、滑空、9種のアイテムで最大24台と競います。グランプリ、1レース、画面分割の2人対戦、タイムアタック、フリードライブ、ミラーコースがあります。スマホのタッチ、キーボード、ゲームパッドに対応。A kart racing game with items, drifting and realistic 3D scenery.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--red:#d9381e;--red2:#a82612;--ink:#10262e;--paper:#fbf6ea;--gold:#ffbf1f;--sea:#0f5d73;--disp:"Dela Gothic One","Hiragino Kaku Gothic StdN","Hiragino Sans",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.scr{position:fixed;inset:0;display:flex;flex-direction:column}
+h1,h2,.d{font-family:var(--disp);font-weight:400;line-height:1.05;margin:0}
+.btn{min-height:56px;padding:10px 24px;font:400 20px/1.2 var(--disp);background:var(--red);color:#fff;border-radius:6px;box-shadow:0 5px 0 var(--red2)}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--red2)}
+.btn.alt{background:var(--ink);box-shadow:0 5px 0 #000}
+.btn.pale{background:#fff;color:var(--ink);box-shadow:0 5px 0 #cfc6b2}
+.lnk{min-height:44px;padding:0 12px;font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="レース画面"></canvas>
+
+<style>
+#load{background:var(--red);color:#fff;justify-content:flex-end;padding:28px 24px max(40px,8vh);z-index:30;transition:opacity .35s}
+#load.off{opacity:0;pointer-events:none}
+#load h1{font-size:clamp(46px,14vw,112px)}
+#load p{margin:18px 0 10px;font-weight:700}
+#bar{height:14px;background:var(--red2);border-radius:7px;overflow:hidden;max-width:620px}
+#bar i{display:block;height:100%;width:4%;background:var(--gold);transition:width .2s}
+</style>
+<div id="load" class="scr"><h1 id="lt">風見島<br>グランプリ</h1><p id="lp">読み込んでいます</p><div id="bar"><i></i></div></div>
+
+<style>
+#title{justify-content:space-between}
+#title header{padding:max(24px,5vh) 22px 0;color:#fff}
+#title h1{font-size:clamp(50px,min(16.5vw,13vh),128px);text-shadow:0 3px 0 rgba(16,38,46,.55),0 0 28px rgba(16,38,46,.45)}
+#title nav{background:var(--red);color:#fff;clip-path:polygon(0 34px,100% 0,100% 100%,0 100%);padding:52px 22px max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+#title nav>button{text-align:left;min-height:64px;padding:8px 0;border-top:2px solid rgba(255,255,255,.28)}
+#title nav>button b{display:block;font:400 clamp(20px,5.6vw,28px)/1.15 var(--disp)}
+#title nav>button span{font-size:13px;font-weight:700;opacity:.95}
+#title nav .big{grid-column:1/-1;border-top:0}
+#title nav .big b{font-size:clamp(34px,10vw,54px)}
+#title nav .cont{grid-column:1/-1;background:var(--gold);color:var(--ink);padding:8px 14px;border-radius:6px;border:0;min-height:52px;margin-bottom:8px}
+#title nav .cont b{font-size:18px}
+#title footer{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 4px;border-top:2px solid rgba(255,255,255,.28);margin-top:4px}
+#title footer .lnk{padding:0 7px;font-size:15px}#title footer .lnk:first-child{padding-left:0}
+@media(min-aspect-ratio:1/1){#title{flex-direction:row;align-items:stretch}#title header{flex:1;padding:6vh 0 0 40px}#title nav{width:min(46vw,480px);clip-path:polygon(60px 0,100% 0,100% 100%,0 100%);padding:20px 28px 16px 76px;align-content:center}#title h1{font-size:clamp(44px,8.4vw,120px)}#title nav>button{min-height:52px}#title nav .big b{font-size:clamp(28px,4vw,46px)}#title nav>button b{font-size:clamp(16px,2.1vw,20px)}#title nav{gap:0 14px;padding-left:66px}}
+</style>
+<section id="title" class="scr" hidden>
+  <header><h1>風見島<br>グランプリ</h1></header>
+  <nav>
+    <button class="cont" id="b-cont" hidden><b></b></button>
+    <button class="big" id="b-gp"><b>グランプリ</b><span>4コースを続けて走り、合計点で優勝を争う</span></button>
+    <button id="b-one"><b>1レース</b><span>好きなコースで勝負</span></button>
+    <button id="b-two"><b>2人対戦</b><span>1台の画面を分けて勝負</span></button>
+    <button id="b-time"><b>タイムアタック</b><span>ゴーストに挑む</span></button>
+    <button id="b-free"><b>フリードライブ</b><span>隠れた風見鶏をさがす</span></button>
+    <footer><button class="lnk" id="b-rec">記録と解放</button><button class="lnk" id="b-help">あそびかた</button><button class="lnk" id="b-set">設定</button><button class="lnk" id="b-snd">音をオン</button></footer>
+  </nav>
+</section>
+
+<style>
+#pick .stage{flex:1 1 0;min-height:160px;position:relative;pointer-events:none}
+#pick .back,#course .back{position:absolute;left:10px;top:10px;pointer-events:auto;color:#fff;font-weight:700;min-height:44px;padding:0 14px;background:rgba(16,38,46,.72);border-radius:6px;z-index:2}
+#pick .nm{position:absolute;left:20px;bottom:12px;color:#fff}
+#pick .nm b{font:400 clamp(36px,10vw,64px)/1 var(--disp);display:block;text-shadow:0 2px 0 rgba(16,38,46,.6)}
+#pick .nm span{font-weight:700;text-shadow:0 1px 3px rgba(16,38,46,.9)}
+#pick .pan{background:var(--paper);padding:12px 16px max(14px,env(safe-area-inset-bottom));display:grid;gap:9px;max-height:calc(100% - 160px);overflow-y:auto;touch-action:pan-y}
+#chars{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#chars button{aspect-ratio:1;border-radius:8px;background:#dfe9e6;overflow:hidden;border:4px solid transparent}
+#chars button[aria-pressed=true]{border-color:var(--red);background:var(--gold)}
+#chars canvas{width:100%;height:100%;display:block}
+#vehs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#pnts{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}#pnts button{height:44px;border-radius:8px;border:4px solid #dfe9e6;position:relative}#pnts button[aria-pressed=true]{border-color:var(--ink);transform:scale(1.1)}
+.lock{opacity:.5}.lock::after{content:"";display:inline-block;width:11px;height:9px;background:currentColor;border-radius:2px;margin-left:6px;box-shadow:0 -4px 0 -2px currentColor}#pnts .lock::after{position:absolute;left:50%;top:50%;margin:-3px 0 0 -7px;background:#fff;width:14px;height:11px;box-shadow:0 0 0 2px var(--ink)}
+#vehs button{min-height:44px;border-radius:8px;background:#dfe9e6;font-weight:900;font-size:15px}
+#vehs button[aria-pressed=true]{background:var(--sea);color:#fff}
+#stats{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 10px;align-items:center;font-size:14px;font-weight:700}
+#stats i{height:12px;border-radius:6px;background:#d9d2c0;overflow:hidden;display:block}#stats i u{display:block;height:100%;background:var(--red);transition:width .2s}
+#vd{margin:0;font-size:14px;font-weight:700}
+@media(max-height:480px){#chars{gap:4px!important}#chars button{aspect-ratio:auto!important;height:44px}#chars canvas{object-fit:contain}#pnts button{height:34px!important}#vehs{grid-template-columns:repeat(6,1fr)!important;gap:4px!important}#vehs button{font-size:12px!important}#p-ok{min-height:46px}}
+@media(min-aspect-ratio:1/1){#pick{flex-direction:row}#pick .pan{width:min(50vw,460px);max-height:none;height:100%;align-content:safe center;gap:7px;padding:10px 18px}#chars button{border-width:3px}#chars{grid-template-columns:repeat(6,1fr)}}
+</style>
+<section id="pick" class="scr" hidden>
+  <div class="stage"><button class="back" id="p-back">もどる</button><div class="nm"><b id="cn"></b><span id="ck"></span></div></div>
+  <div class="pan"><div id="chars" role="group" aria-label="ドライバー"></div><div id="vehs" role="group" aria-label="マシン"></div><div id="pnts" role="group" aria-label="塗装"></div><p id="vd"></p><div id="stats"></div><button class="btn" id="p-ok">決定</button></div>
+</section>
+
+<style>
+#course{background:var(--paper);overflow-y:auto;touch-action:pan-y}
+#course .top{background:var(--sea);color:#fff;padding:64px 20px 18px;position:relative;flex:none}
+#course h2{font-size:clamp(30px,8vw,46px)}
+#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 0 auto}
+#list button{position:relative;text-align:left;color:#fff;padding:14px 14px 12px;min-height:196px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+#list svg{position:absolute;inset:8px 8px 92px;width:calc(100% - 16px);height:calc(100% - 100px)}
+#list b{font:400 clamp(17px,4.6vw,24px)/1.15 var(--disp);position:relative}
+#list span{font-size:13px;font-weight:700;position:relative}
+#list button[aria-pressed=true]::after{content:"";position:absolute;inset:0;border:7px solid var(--gold)}
+#opt{display:grid;gap:12px;padding:16px 18px max(18px,env(safe-area-inset-bottom));flex:none}
+.seg{display:flex;align-items:center;gap:10px;font-weight:700}.seg>span{width:4.6em;flex:none}
+.seg div{display:flex;flex:1;gap:5px}.seg button{flex:1;min-height:46px;border-radius:6px;background:#e4decd;font-weight:900}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+@media(min-aspect-ratio:1/1){#list{grid-template-columns:repeat(4,minmax(0,1fr))}#course .top{padding:14px 20px 12px 120px}#opt{grid-template-columns:1fr 1fr;align-items:center;gap:8px 14px;padding-top:10px}#opt .btn{min-height:46px}#list button{min-height:150px}}
+</style>
+<section id="course" class="scr" hidden>
+  <div class="top"><button class="back" id="c-back">もどる</button><h2 id="ch">コースをえらぶ</h2></div>
+  <div id="list"></div>
+  <div id="opt"><div class="seg"><span>速さ</span><div id="s-cls"></div></div><div class="seg"><span>向き</span><div id="s-mir"></div></div><div class="seg" id="r-gh"><span>ゴースト</span><div id="s-gh"></div></div><div class="seg" id="r-num"><span>参加台数</span><div id="s-num"></div></div><button class="btn" id="c-ok">スタート</button></div>
+</section>
+
+<style>
+#hud{pointer-events:none;color:#fff;font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 8px rgba(0,0,0,.45)}
+#pos{position:absolute;left:14px;top:8px;display:flex;align-items:baseline}
+#pos b{font:400 78px/1 var(--disp)}#pos span{font:400 22px/1 var(--disp);margin-left:3px}
+#pos.p1 b{color:var(--gold)}
+#pos.up b{animation:pop .35s}@keyframes pop{0%{transform:scale(1.5)}}
+#rk{position:absolute;left:12px;top:96px;display:grid;gap:3px}
+#rk div{display:flex;align-items:center;gap:5px;font-size:13px;height:30px}#rk canvas{width:30px;height:30px;border-radius:50%;background:rgba(16,38,46,.62)}#rk .me canvas{outline:3px solid var(--gold)}#rk .riv canvas{outline:3px solid #ff2a10}
+#rt{position:absolute;right:12px;top:10px;text-align:right}
+#lap{font:400 25px/1.1 var(--disp)}#tm{font-size:17px;font-variant-numeric:tabular-nums}#dt{font-size:14px;color:var(--gold);min-height:20px}
+#map{display:block;width:104px;height:104px;margin:2px 0 0 auto}
+#slot{position:absolute;left:50%;top:10px;width:82px;height:82px;margin-left:-41px;border-radius:50%;background:rgba(16,38,46,.60);border:5px solid #fff;display:grid;place-items:center}
+#slot svg{width:58px;height:58px}#slot.has{border-color:var(--gold)}#slot.hold{border-color:var(--red);transform:scale(1.12)}
+.wc{display:flex;align-items:center;gap:6px;font:400 22px/1 var(--disp)}.wc i,.hc i{width:20px;height:20px;border-radius:50%;background:conic-gradient(#fff0c0 0 25%,#ffb81c 0 50%,#fff0c0 0 75%,#ffb81c 0);border:3px solid #ffb81c}#coin{position:absolute;left:50%;top:102px;transform:translateX(-50%)}#coin.max span{color:var(--gold)}#slot em{position:absolute;right:-8px;bottom:-6px;font:400 22px/1 var(--disp)}
+#spd{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font:400 30px/1 var(--disp);font-variant-numeric:tabular-nums}#spd small{font-size:13px;margin-left:3px}
+#msg{position:absolute;left:0;right:0;top:27%;text-align:center;font:400 clamp(28px,8.4vw,56px)/1.1 var(--disp);opacity:0;padding:0 12px}
+#msg.on{animation:ms 1.7s both}@keyframes ms{0%{opacity:0;transform:translateX(60px)}12%,75%{opacity:1;transform:none}100%{opacity:0}}
+#cnt{position:absolute;left:0;right:0;top:32%;text-align:center;font:400 min(44vw,190px)/1 var(--disp);color:var(--gold);opacity:0}#cnt.on{animation:ct .95s both}@keyframes ct{0%{opacity:0;transform:scale(1.7)}18%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.8)}}
+#chg{position:absolute;left:50%;bottom:52px;width:130px;height:8px;margin-left:-65px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;opacity:0}#chg i{display:block;height:100%;width:0}
+#warn{position:absolute;left:50%;bottom:27%;transform:translateX(-50%);background:var(--red);padding:6px 18px;border-radius:6px;white-space:nowrap}
+#pz{position:fixed;z-index:5;right:12px;top:190px;width:48px;height:48px;border-radius:50%;background:rgba(16,38,46,.62);pointer-events:auto;display:grid;place-items:center}#pz i{width:14px;height:16px;border:solid #fff;border-width:0 5px}
+#tc{position:absolute;inset:0;touch-action:none}
+#pad{position:absolute;left:0;bottom:0;width:52%;height:52%;pointer-events:auto;touch-action:none}
+#stk{position:absolute;left:24px;bottom:max(34px,env(safe-area-inset-bottom));width:min(41vw,176px);height:76px;border-radius:38px;background:rgba(16,38,46,.42);border:3px solid rgba(255,255,255,.75)}
+#stk i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:#fff}
+#stk::before,#stk::after{content:"";position:absolute;top:50%;margin-top:-9px;border:solid transparent;border-width:9px 13px}#stk::before{left:-2px;border-right-color:#fff}#stk::after{right:-2px;border-left-color:#fff}
+.tb{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;display:grid;place-items:center;font:400 17px/1 var(--disp);color:#fff;border:4px solid #fff}
+.tb.on{transform:scale(.93);filter:brightness(1.25)}
+#t-d{right:16px;bottom:max(30px,env(safe-area-inset-bottom));width:112px;height:112px;background:rgba(217,56,30,.86)}
+#t-i{right:26px;bottom:166px;width:86px;height:86px;background:rgba(255,191,31,.92);color:var(--ink);text-shadow:none}
+#t-b{right:142px;bottom:28px;width:58px;height:58px;font-size:13px;background:rgba(16,38,46,.62);border-width:3px}
+#t-l{right:128px;bottom:176px;width:52px;height:52px;font-size:13px;background:rgba(16,38,46,.62);border-width:3px}
+body.touch #spd{bottom:auto;top:246px;left:auto;right:12px;transform:none;font-size:24px}body.touch #chg{bottom:290px}
+@media(max-height:480px){#pos b{font-size:58px}#rk{top:72px}#rk div:nth-child(n+5){display:none}#map{width:84px;height:84px}#slot{width:68px;height:68px;margin-left:-34px}#slot svg{width:46px;height:46px}#pz{top:8px;right:210px}body.touch #spd{top:auto;right:auto;left:50%;bottom:44px;transform:translateX(-50%)}#t-i{bottom:142px;right:30px;width:74px;height:74px;font-size:15px}#t-l{bottom:150px}#stk{bottom:22px}#t-d{bottom:18px}#t-b{bottom:18px}body.touch #chg{bottom:26px}#coin{top:86px;font-size:18px}#msg{top:27%}#cnt{font-size:120px;top:26%}}
+</style>
+<section id="hud" class="scr" hidden>
+  <div id="pos"><b>1</b><span></span></div><div id="rk"></div>
+  <div id="rt"><div id="lap"></div><div id="tm"></div><div id="dt"></div><canvas id="map" width="208" height="208"></canvas></div>
+  <div id="slot"><svg viewBox="0 0 64 64"></svg><em></em></div><div id="coin" class="wc"><i></i><span>0</span></div>
+  <div id="msg" role="status"></div><div id="cnt"></div><div id="warn" hidden>後ろから追尾ドローン</div>
+  <div id="chg"><i></i></div><div id="spd"><span>0</span><small>km/h</small></div>
+  <div id="tc" hidden><div id="pad"></div><div id="stk"><i></i></div><button class="tb" id="t-l">後ろ</button><button class="tb" id="t-b">ブレーキ</button><button class="tb" id="t-i">アイテム</button><button class="tb" id="t-d">ドリフト</button></div>
+</section>
+
+<style>
+#hud2{pointer-events:none;color:#fff;font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 8px rgba(0,0,0,.45);display:grid;grid-template-columns:1fr 1fr}
+.port #hud2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.half{position:relative;overflow:hidden}.half.h1{order:1}.half.h0{order:0}.port .half.h1{order:0}.port .half.h0{order:1}
+.half.rot{transform:rotate(180deg)}
+#hud2::after{content:"";position:absolute;background:var(--ink);left:50%;top:0;bottom:0;width:6px;margin-left:-3px}.port #hud2::after{left:0;right:0;width:auto;margin:-3px 0 0;top:50%;bottom:auto;height:6px}
+.hp{position:absolute;left:12px;top:8px}.hp b{font:400 54px/1 var(--disp)}.hp span{font:400 18px/1 var(--disp)}
+.hl{position:absolute;right:14px;top:12px;font:400 20px/1 var(--disp)}
+.port .hl{right:62px}
+.hs{position:absolute;left:50%;top:8px;width:60px;height:60px;margin-left:-30px;border-radius:50%;background:rgba(16,38,46,.6);border:4px solid #fff;display:grid;place-items:center}.hs svg{width:42px;height:42px}.hs.has{border-color:var(--gold)}.hs em{position:absolute;right:-8px;bottom:-6px;font:400 18px/1 var(--disp)}
+.hc{position:absolute;left:16px;top:68px;display:flex;gap:5px;align-items:center;font:400 18px/1 var(--disp)}
+.hw{position:absolute;left:50%;top:76px;transform:translateX(-50%);background:var(--red);padding:3px 10px;border-radius:5px;font-size:14px;white-space:nowrap}
+.hm{position:absolute;left:0;right:0;top:34%;text-align:center;font:400 26px/1.1 var(--disp);opacity:0}.hm.on{animation:ms 1.7s both}
+.hn{position:absolute;left:0;right:0;top:30%;text-align:center;font:400 96px/1 var(--disp);color:var(--gold);opacity:0}.hn.on{animation:ct .95s both}
+.hpad{position:absolute;left:0;bottom:0;width:50%;height:62%;pointer-events:auto;touch-action:none}
+.hstk{position:absolute;left:14px;bottom:20px;width:138px;height:58px;border-radius:29px;background:rgba(16,38,46,.42);border:3px solid rgba(255,255,255,.75)}.hstk i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff}
+.hd{right:12px;bottom:16px;width:88px;height:88px;background:rgba(217,56,30,.86);font-size:15px}.hi{right:20px;bottom:114px;width:66px;height:66px;background:rgba(255,191,31,.92);color:var(--ink);text-shadow:none;font-size:13px;border-width:3px}.hb{right:110px;bottom:16px;width:50px;height:50px;background:rgba(16,38,46,.62);font-size:11px;border-width:3px}
+body.two #pz{left:50%;top:auto;bottom:10px;right:auto;margin-left:-24px;background:var(--ink)}body.two.port #pz{left:auto;right:4px;top:50%;margin:-24px 0 0;bottom:auto}
+#rply{cursor:pointer;color:#fff;justify-content:space-between;border:solid var(--ink);border-width:min(9vh,64px) 0}#rply div{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:900;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#r-n{font:400 clamp(24px,7vw,44px)/1.1 var(--disp)}#r-dots{display:flex;gap:6px;padding:0!important}#r-dots i{width:26px;height:6px;border-radius:3px;background:rgba(255,255,255,.4)}#r-dots .on{background:var(--gold)}
+</style>
+<section id="hud2" class="scr" hidden></section>
+<section id="rply" class="scr" hidden role="button" aria-label="リプレイを飛ばす"><div><span>リプレイ</span><div id="r-dots"></div></div><div><b id="r-n"></b><span>タップで結果へ</span></div></section>
+<button id="pz" aria-label="一時停止" hidden><i></i></button>
+
+<style>
+.dlg{background:rgba(16,38,46,.62);justify-content:flex-end;z-index:10}
+.dlg>div{background:var(--paper);padding:22px 20px max(22px,env(safe-area-inset-bottom));max-height:88%;overflow-y:auto;touch-action:pan-y;display:grid;gap:12px;width:100%;max-width:640px;margin:0 auto}
+.dlg h2{font-size:30px}
+.how{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:0}.how dt{font-weight:900}.how dd{margin:0;font-size:15px}
+.how svg{width:44px;height:44px;display:block;background:var(--ink);border-radius:50%;padding:7px}
+.dlg h3{margin:8px 0 0;font:400 19px/1.2 var(--disp)}
+.sl{display:flex;align-items:center;gap:12px;font-weight:700}.sl span{width:6em;flex:none}.sl input{flex:1;height:44px;accent-color:var(--red)}
+@media(min-aspect-ratio:1/1){.dlg{justify-content:center}#pause>div{grid-template-columns:1fr 1fr}#pause h2,#z-go{grid-column:1/-1}}
+#tbl i{font:700 12px/1 "Zen Kaku Gothic New",sans-serif;background:var(--red);color:#fff;border-radius:3px;padding:3px 5px;margin-left:7px}#tbl i.pl{background:var(--sea)}
+#k-gp{display:grid;gap:8px}#k-gp div{display:grid;grid-template-columns:4em repeat(3,1fr);gap:6px;align-items:center}#k-gp span{background:#e4decd;border-radius:6px;padding:8px 4px;text-align:center;display:grid}#k-gp small{font-size:13px;font-weight:700}#k-gp strong{font:400 21px/1.2 var(--disp)}#k-gp em{font-style:normal;font-size:13px;color:var(--red2)}#k-gp .t1{background:#ffd45c}#k-gp .t2{background:#cfd8de}#k-gp .t3{background:#dda06a}
+#k-bird{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;font-weight:700;font-size:15px}#k-bird i{height:12px;border-radius:6px;background:#d9d2c0;overflow:hidden}#k-bird u{display:block;height:100%;background:var(--gold)}
+#k-un{list-style:none;margin:0;padding:0;font-size:15px}#k-un li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #dcd3bf}#k-un .on{font-weight:900}#k-un .on span{color:var(--red2)}
+#res{justify-content:flex-end;pointer-events:none}
+#res>div{pointer-events:auto;background:var(--paper);max-height:72%;display:flex;flex-direction:column;padding:16px 16px max(18px,env(safe-area-inset-bottom));gap:12px;width:100%;max-width:560px}
+#res h2{font-size:clamp(30px,9vw,44px)}#res p{margin:0;font-weight:700}
+#tbl{overflow-y:auto;touch-action:pan-y;flex:1 1 auto}
+#tbl div{display:grid;grid-template-columns:2em 36px 1fr auto 3.4em;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid #dcd3bf;font-weight:700}
+#tbl canvas{width:34px;height:34px}#tbl b{font:400 20px/1 var(--disp);text-align:right}#tbl span:nth-child(4){font-variant-numeric:tabular-nums;font-size:14px}#tbl span:last-child{text-align:right;font:400 16px/1 var(--disp);color:var(--red)}
+#tbl .me{background:var(--gold)}#tbl .me span:last-child{color:var(--ink)}
+.row{display:flex;gap:10px}.row .btn{flex:1;padding:10px 8px}
+@media(min-aspect-ratio:1/1){#res{align-items:flex-end}#res>div{height:100%;max-height:none;width:min(48vw,480px)}}
+</style>
+<section id="res" class="scr" hidden><div><h2 id="rh"></h2><p id="rp"></p><div id="tbl"></div><div class="row" id="rb"></div></div></section>
+
+<section id="pause" class="scr dlg" hidden><div><h2>一時停止</h2><button class="btn" id="z-go">つづける</button><button class="btn alt" id="z-re">最初から</button><button class="btn alt" id="z-help">あそびかた</button><button class="btn alt" id="z-set">設定</button><button class="btn pale" id="z-out">タイトルへ</button></div></section>
+
+<section id="rec" class="scr dlg" hidden><div><h2>記録と解放</h2><p id="k-sum" style="margin:0;font-size:15px;font-weight:700"></p><h3>グランプリ</h3><div id="k-gp"></div><h3>風見鶏</h3><div id="k-bird"></div><h3>解放</h3><ul id="k-un"></ul><p style="margin:0;font-size:14px">記録はこの端末のブラウザに残ります。</p><button class="btn" id="k-ok">とじる</button></div></section>
+
+<section id="help" class="scr dlg" hidden><div><h2>あそびかた</h2>
+<dl class="how" id="h-touch"><dt>左側をなぞる</dt><dd>指を置いて左右に動かすとハンドルを切ります。アクセルは自動です。</dd><dt>ドリフト</dt><dd>曲がりながら押し続けると力が溜まり、離すと加速します。火花は青、橙、紫の順に強くなります。</dd><dt>アイテム</dt><dd>風玉を取ると手に入ります。玉、ドローン、オイルは押している間、後ろに構えて盾になります。指を上へずらして離すと前、下へずらすと後ろに投げます。</dd></dl>
+<dl class="how" id="h-key"><dt>← →</dt><dd>ハンドル（A と D でも可）</dd><dt>↑ ↓</dt><dd>アクセルとブレーキ（W と S でも可）</dd><dt>Space</dt><dd>ドリフト。曲がりながら押し続け、離すと加速します。火花は青、橙、紫の順に強くなります。</dd><dt>X / Q</dt><dd>アイテムを使う。押し続けると後ろに構えて盾になります。Q はいつもと逆の向きに投げます。</dd><dt>C / P</dt><dd>後ろを見る / 一時停止</dd></dl>
+<h3>速く走るこつ</h3>
+<dl class="how"><dt>スタート</dt><dd>「GO!」の直前にドリフトを押すと好スタート、ぎりぎりなら最高のスタートです。早すぎると失敗します。</dd><dt>風車コイン</dt><dd>10枚まで、持つほど最高速が上がります。攻撃を受けると3枚落とします。</dd><dt>上昇気流</dt><dd>緑の風に入ると滑空します。ドリフトを押すと急降下です。</dd><dt>ジャンプ</dt><dd>台から飛んだ直後にドリフトを押すと技が決まり、着地で加速します。</dd><dt>真後ろ</dt><dd>前の車の真後ろを走り続けると力が溜まり、一気に飛び出します。</dd><dt>近道</dt><dd>「近道」の看板をくぐると細い道に入れます。</dd></dl>
+<h3>2人対戦</h3><p style="margin:0;font-size:15px">スマホは縦に持つと向かい合わせ、横に持つと左右に分かれます。パソコンでは1Pが W A S D・Space・E、2Pが矢印・右Shift・ピリオドです。ゲームパッド2台でも遊べます。</p><h3>アイテム</h3><dl class="how" id="h-items"></dl><p style="margin:0;font-size:15px">順位が後ろのときほど強いアイテムが出やすくなります。</p>
+<button class="btn" id="h-ok">とじる</button></div></section>
+
+<section id="set" class="scr dlg" hidden><div><h2>設定</h2>
+<label class="sl"><span>音楽</span><input type="range" id="v-m" min="0" max="1" step=".05"></label><label class="sl"><span>効果音</span><input type="range" id="v-s" min="0" max="1" step=".05"></label>
+<div class="seg"><span>画質</span><div id="s-q"></div></div><div class="seg"><span>コース外れ防止</span><div id="s-as"></div></div><div class="seg"><span>リプレイ</span><div id="s-rp"></div></div><div class="seg"><span>自動アクセル</span><div id="s-au"></div></div>
+<p style="margin:0;font-size:14px">画質は次のコースから変わります。「自動」は端末の速さに合わせて調整します。</p><button class="btn" id="s-ok">とじる</button></div></section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js"}}</script>
+<script>addEventListener('error',e=>{const l=document.getElementById('load');if(l&&!l.classList.contains('off'))document.getElementById('lp').textContent='読み込めませんでした。通信を確かめて、ページを開き直してください。'},true)</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

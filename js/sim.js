@@ -1,0 +1,263 @@
+// レースの物理・AI・アイテム（描画に依存しない）
+import { clamp, lerp, damp, sat, smooth, mod, wrapPi, rng } from './util.js';
+import { CLASSES, VEHICLES } from './data.js';
+import { waveAt } from './tracks.js';
+
+const G = 30, HITR = 1.15;
+export const DRIFT_T = [.85, 1.9, 3.2];
+const DRIFT_BOOST = [.75, 1.35, 2.2];
+export const HOLD = new Set(['ball', 'homing', 'oil']);
+let R = rng(Date.now());
+export const seedSim = s => { R = rng(s); };
+
+export function statsOf(char, veh) { return char.st.map((v, i) => clamp(v + veh.st[i], 1, 6)); }
+
+class Kart {
+  constructor(id, cfg, race) {
+    Object.assign(this, { id, char: cfg.char, veh: cfg.veh, name: cfg.char.name, isPlayer: !!cfg.isPlayer, auto: !cfg.isPlayer, rival: !!cfg.rival, paint: cfg.paint, wing: !!VEHICLES.find(v => v.id === cfg.veh).glide });
+    const s = this.st = statsOf(cfg.char, VEHICLES.find(v => v.id === cfg.veh)), m = race.cls.mul;
+    this.vmax = (36.4 + s[0] * .55) * m; this.acc = 11.5 + s[1] * 1.7; this.turn = (1.0 + s[2] * .055) * lerp(1, m, .75); this.weight = .75 + s[3] * .12; this.offm = .47 + s[3] * .035;
+    this.x = this.y = this.z = 0; this.yaw = 0; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.i = 0; this.total = 0; this.lap = 0;
+    this.steer = 0; this.drift = 0; this.charge = 0; this.level = 0; this.boost = 0; this.boostPow = 1; this.air = 0; this.grounded = true; this.vis = 0; this.pitch = this.roll = 0; this.hop = 0;
+    this.spin = 0; this.inv = 0; this.shield = 0; this.slow = 0; this.rocket = 0; this.item = null; this.itemN = 0; this.roul = 0; this.rescue = 0; this.trick = 0; this.slip = 0; this.stuck = 0; this.place = id + 1;
+    this.finished = false; this.time = 0; this.laps = []; this.lapStart = 0; this.sf = {}; this.input = { steer: 0, gas: 1, brake: 0, drift: false, item: false }; this.pd = false; this.pi = false;
+    this.ai = { off: R.range(-2.2, 2.2), skill: R.range(-.022, .018), t: R.range(0, 3), useT: 0, dz: 0, wob: R.range(0, 9) }; this.wheel = 0; this.surf = 'road'; this.lat = 0; this.goodI = 0; this.wrong = 0; this.gap = 0; this.coins = 0; this.hold = null; this.glide = 0; this.stall = 0; this.startPress = null; this.wet = 0;
+  }
+}
+
+export class Race {
+  constructor({ track, entries, laps = 3, cls = 1, mode = 'race', assist = false }) {
+    Object.assign(this, { track, laps, mode, assist, cls: CLASSES[cls], t: 0, clock: -4.2, state: 'count', events: [], shots: [], traps: [] });
+    this.karts = entries.map((e, i) => new Kart(i, e, this)); this.players = this.karts.filter(k => k.isPlayer); if (!this.players.length) this.players = [this.karts[0]]; this.player = this.players[0]; this.coins = track.coins.map(c => ({ ...c, t: 0 })); this.haz = track.haz.map(h => ({ ...h, st: 0, t: 0 }));
+    this.finishedN = 0; this.orbs = track.orbs.map(o => ({ ...o, t: 0 }));
+    this.karts.forEach((k, i) => {
+      const per = track.def.hw > 7.8 ? 4 : 3, row = Math.floor(i / per), col = i % per, n = this.karts.length;
+      const back = -(8 + row * 7.2 + col * 1.5) / track.main.ds, lat = n === 1 ? 0 : (col - (per - 1) / 2) * (track.def.hw * 1.45 / per);
+      this.place(k, mod(back, track.N), lat); k.total = back;
+    });
+    if (mode === 'free') { this.state = 'go'; this.clock = 0; }
+    if (mode === 'time') { this.player.item = 'triple'; this.player.itemN = 3; }
+    this.rank();
+  }
+  ev(type, k, d) { this.events.push({ type, k, ...d }); }
+  place(k, i, lat, lift = 0) { const p = this.track.main.point(i, lat); k.x = p.x; k.z = p.z; k.y = p.y + lift; k.yaw = p.yaw; k.i = i; k.v = 0; k.vy = 0; k.kx = k.kz = 0; k.drift = 0; k.charge = 0; k.vis = 0; this.track.surface(k.x, k.z, k, k.sf); k.prevProg = k.sf.prog; }
+  step(dt) {
+    this.t += dt; const prev = this.clock; this.clock += dt;
+    if (this.state === 'count') { for (const s of [-3, -2, -1]) if (prev < s && this.clock >= s) this.ev('count', null, { n: -s }); if (this.clock >= 0) { this.state = 'go'; this.ev('go'); for (const k of this.karts) if (k.auto) { const q = R(); if (q < .16) this.addBoost(k, 1.3, 1); else if (q < .5) this.addBoost(k, .7, 1); else if (q > .96) { k.stall = .9; this.ev('stall', k); } } else if (k.startPress != null) { const p = k.startPress; if (p > -.24) { this.addBoost(k, 1.7, 1.05); this.ev('startdash', k, { l: 2 }); } else if (p > -.6) { this.addBoost(k, .85, .9); this.ev('startdash', k, { l: 1 }); } else { k.stall = 1.1; this.ev('stall', k); } } } }
+    for (const k of this.karts) { if (k.auto) this.think(k, dt); this.move(k, dt); }
+    this.hazards(dt); this.collide(dt); this.items(dt); this.pickCoins(dt); this.rank();
+  }
+  addBoost(k, t, p = 1) { k.boost = Math.max(k.boost, t); k.boostPow = p; k.v = Math.max(k.v, k.vmax * .92 * (k.slow > 0 ? .75 : 1)); this.ev('boost', k, { t }); }
+  move(k, dt) {
+    const I = k.input, tr = this.track, sf = k.sf, go = this.state !== 'count';
+    const dp = I.drift && !k.pd, dr = !I.drift && k.pd; k.pd = I.drift; const ip = I.item && !k.pi; k.pi = !!I.item;
+    if (!go) { if (dp && k.startPress == null && this.clock > -3) k.startPress = this.clock; k.v = 0; k.rev = clamp((k.rev || 0) + (I.gas ? 2 : -2) * dt, 0, 1); this.pose(k, dt); return; }
+    for (const q of ['inv', 'shield', 'slow', 'boost', 'spin', 'stall', 'wet']) if (k[q] > 0) k[q] = Math.max(0, k[q] - dt);
+    if (k.rescue > 0) { k.rescue -= dt; k.y = damp(k.y, k.ry, 3, dt); if (k.rescue <= 0) { k.inv = 1.5; this.ev('drop', k); } return; }
+    if (k.roul > 0) { k.roul -= dt; if (k.roul <= 0) { k.item = this.roll(k); k.itemN = k.item === 'triple' ? 3 : 1; this.ev('gotitem', k); } }
+    if (k.hold) { if (!I.item && k.spin <= 0) { k.hold = null; this.use(k, I.dir || 0); } } else if (ip && k.item && k.roul <= 0 && k.spin <= 0) { if (HOLD.has(k.item)) { k.hold = k.item; this.ev('hold', k); } else this.use(k, I.dir || 0); }
+    const spun = k.spin > 0, vm0 = k.vmax * (k.auto ? this.aiMul(k) : 1) * (k.slow > 0 ? .68 : 1) * (1 + .007 * k.coins);
+    let vm = vm0, off = sf.surf === 'off', gripTurn = 1;
+    if (k.grounded) { if (off) vm *= this.mode === 'free' ? .85 : k.offm; else if (sf.surf === 'dirt') vm *= .93 + k.offm * .06; }
+    if (k.boost > 0) vm = vm0 * (1 + .30 * k.boostPow); if (k.slip > .4) vm *= 1.04; if (k.glide) vm *= 1.05; if (k.wet > 0) vm *= .72; if (k.rocket > 0) vm = k.vmax * 1.55;
+    const gas = spun || k.stall > 0 ? 0 : I.gas, back = I.brake && !spun;
+    if (back) { k.v -= (k.v > 0 ? 34 : 9) * dt; k.v = Math.max(k.v, -9); }
+    else if (k.v < vm) k.v += k.acc * gas * (k.boost > 0 || k.rocket > 0 ? 3 : 1) * Math.max(.06, 1 - Math.pow(Math.max(0, k.v) / vm, 1.7)) * dt * (k.v < 0 ? 3 : 1);
+    if (k.v > vm) k.v = Math.max(vm, k.v - (off ? 30 : 11) * dt);
+    if (!gas && !back) k.v -= Math.sign(k.v) * Math.min(Math.abs(k.v), (spun ? 16 : 7) * dt);
+    if (k.rocket > 0) { k.rocket -= dt; if (k.rocket <= 0) { k.inv = 1; this.ev('rocketend', k); } }
+    let st = I.steer; if (this.assist && !k.auto && this.mode !== 'free') st = this.help(k, st);
+    k.steer = damp(k.steer, spun ? 0 : st, 11, dt);
+    const av = Math.abs(k.v);
+    // ドリフト
+    if (dp && k.grounded && !spun && k.v > 12) { k.vy = 4.6; k.grounded = false; k.air = 0; k.wantDrift = .4; k.hopping = true; this.ev('hop', k); }
+    else if (dp && !k.grounded && k.air > .12 && !k.hopping && !k.trick && !k.glide) { k.trick = 1; k.trickT = 0; this.ev('trick', k); }
+    if (k.wantDrift > 0 && I.drift && !k.drift) { k.wantDrift -= dt; if (Math.abs(st) > .22 && k.grounded) { k.drift = Math.sign(st); k.charge = 0; k.level = 0; k.wantDrift = 0; } }
+    if (k.drift) {
+      const inw = k.steer * k.drift; if (k.grounded) k.charge += dt * (1 + .55 * Math.max(0, inw)) * (sf.surf === 'ice' ? 1.15 : 1);
+      const l = k.charge > DRIFT_T[2] ? 3 : k.charge > DRIFT_T[1] ? 2 : k.charge > DRIFT_T[0] ? 1 : 0; if (l > k.level) { k.level = l; this.ev('level', k, { l }); }
+      if (dr || !I.drift) { if (k.level && !spun) this.addBoost(k, DRIFT_BOOST[k.level - 1]); k.drift = 0; k.charge = 0; k.level = 0; }
+      else if (k.v < 11 || spun || (off && k.boost <= 0 && k.grounded && (k.offT = (k.offT || 0) + dt) > .5)) { k.drift = 0; k.charge = 0; k.level = 0; }
+      if (!off) k.offT = 0;
+    }
+    let w; const low = smooth(0, 9, av), hi = lerp(1.25, 1, smooth(14, 34, av));
+    if (k.drift) w = k.drift * (.98 + .78 * k.steer * k.drift) * k.turn * .93; else w = k.steer * k.turn * hi * low * (back ? 1.25 : 1) * Math.sign(k.v || 1);
+    if (!k.grounded && !k.hopping) w *= k.glide ? .78 : .35; if (sf.surf === 'ice' && k.grounded) gripTurn = .8;
+    if (k.auto) w *= 1.12; w *= gripTurn; k.w = w; k.yaw = wrapPi(k.yaw - w * dt);
+    k.vis = damp(k.vis, k.drift ? k.drift * (.40 + .12 * k.steer * k.drift) : k.steer * .09 * low, k.drift ? 7 : 9, dt);
+    // 移動
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw); if (sf.surf === 'ice' && k.grounded) { k.kx += Math.cos(k.yaw) * w * av * dt * .16; k.kz -= Math.sin(k.yaw) * w * av * dt * .16; }
+    k.x += (fx * k.v + k.kx) * dt; k.z += (fz * k.v + k.kz) * dt; const kd = Math.exp(-(k.grounded ? 3.4 : 1) * dt); k.kx *= kd; k.kz *= kd;
+    if (this.mode === 'free' && !sf.road && Math.abs(sf.mainLat) > 26) { tr.main.locate(k.x, k.z, null, 0, tr._o); if (tr._o.dist < 40) k.i = tr._o.i; }
+    sf.ramp = false; const py = sf.y; tr.surface(k.x, k.z, k, sf); this.walls(k, dt);
+    if (this.state !== 'count') { let d = tr.delta(k.prevProg, sf.prog); if (Math.abs(d) > 60) d = 0; k.total += d; k.prevProg = sf.prog; k.wrong = Math.cos(wrapPi(k.yaw - tr.main.point(sf.prog, 0, this._p || (this._p = {})).yaw)) < -.3 && k.v > 4 ? k.wrong + dt : 0; }
+    // 高さ
+    const gy = sf.y;
+    if (k.grounded) {
+      const rate = (gy - (k.gy ?? gy)) / dt;
+      if (gy < k.y - .35 && k.gRate > 1.2) { k.grounded = false; k.vy = clamp(k.gRate, 0, 13); k.air = 0; k.hopping = false; k.trick = 0; k.y += k.vy * dt; if (k.vy > 3) this.ev('jump', k); }
+      else if (gy < k.y - .9) { k.grounded = false; k.vy = 0; k.air = 0; k.hopping = false; }
+      else { k.y = gy; k.gRate = lerp(k.gRate || 0, clamp(rate, -14, 14), .5); }
+    } else {
+      k.air += dt; if (k.glide) { const dive = I.drift && !k.auto; k.vy = Math.max(k.vy - (dive ? 34 : k.wing ? 6 : 7) * dt, dive ? -17 : k.wing ? -3.3 : -4.2); } else k.vy -= G * dt * (k.hopping ? 1.15 : .82); k.y += k.vy * dt;
+      if (k.y <= gy) { const hard = -k.vy; k.y = gy; k.vy = 0; k.grounded = true; k.gRate = 0; if (k.trick && !spun) { this.addBoost(k, .95); } if (hard > 6 || k.trick || k.glide) this.ev('land', k, { hard: k.glide ? 7 : hard }); if (k.glide && !spun) this.addBoost(k, .5, .8); k.glide = 0; k.trick = 0; k.hopping = false; k.air = 0; }
+    }
+    k.gy = gy; k.surf = sf.surf; k.lat = sf.mainLat;
+    // 上昇気流
+    if (!k.glide && !spun && !sf.cut && k.y - gy < 3) for (const u of tr.drafts) { const d = tr.delta(u.i, k.i); if (d >= 0 && d < 4 && Math.abs(k.lat - u.lat) < u.w + .4 && k.v > 14) { k.glide = 1; k.vy = 10.5; k.grounded = false; k.hopping = false; k.air = 0; k.trick = 0; k.drift = 0; k.charge = 0; k.level = 0; k.y += .1; this.ev('glide', k); } }
+    // 加速板
+    if (k.grounded && !sf.cut) for (const p of tr.pads) { const d = tr.delta(p.i, k.i); if (d > 0 && d < p.len && Math.abs(k.lat - p.lat) < p.w + .5) { if (k.boost < .9) this.addBoost(k, 1.15, 1.05); } }
+    if (sf.cut && k.grounded) { const q = sf.cutI / (sf.cut.M - 1); if (q > sf.cut.pad && q < sf.cut.pad + .07 && Math.abs(sf.lat) < 2.6 && k.boost < .9) this.addBoost(k, 1.15, 1.05); }
+    // 障害物
+    const cx = Math.floor(k.x / 12), cz = Math.floor(k.z / 12);
+    if (!sf.road || sf.cut) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = tr.colliders.get((cx + a) + ',' + (cz + b)); if (L) for (const c of L) { const dx = k.x - c.x, dz = k.z - c.z, r = c.r + .9, d2 = dx * dx + dz * dz; if (d2 < r * r && k.y - tr.terrain(c.x, c.z) < 5) { const d = Math.sqrt(d2) || 1, nx = dx / d, nz = dz / d; k.x = c.x + nx * r; k.z = c.z + nz * r; const im = -(fx * nx + fz * nz) * k.v; if (im > 2) { if (im > 8) this.ev('bump', k, { p: im }); k.v *= 1 - .75 * sat(im / av); k.kx += nx * 5; k.kz += nz * 5; } } } }
+    // 復帰
+    const under = !sf.road && k.y < tr.def.water - .35, far = Math.abs(sf.mainLat) > (this.mode === 'free' ? 9e9 : 48) && !sf.cut;
+    if (sf.road && Math.abs(k.lat) < tr.def.hw - 1) k.goodI = sf.prog;
+    if (k.auto && this.state === 'go') { k.stuck = av < 5 && !spun ? k.stuck + dt : 0; } else k.stuck = 0;
+    const lim = tr.size / 2 - 40, ob = Math.abs(k.x - tr.ox - tr.size / 2) > lim || Math.abs(k.z - tr.oz - tr.size / 2) > lim;
+    if (under || far || ob || k.stuck > 2.2) this.save(k, under);
+    this.pose(k, dt); k.wheel += k.v * dt / .38;
+    if (this.mode !== 'free' && !k.finished) {
+      const lap = Math.floor(k.total / tr.N);
+      if (lap > k.lap) { k.lap = lap; const T = this.clock; k.laps.push(T - k.lapStart); k.lapStart = T; if (lap >= this.laps) { k.finished = true; k.time = T; k.place = ++this.finishedN; k.auto = true; k.input = { steer: 0, gas: 1, brake: 0, drift: false, item: false }; k.item = null; k.hold = null; k.roul = 0; this.ev('finish', k); } else this.ev('lap', k, { lap, t: k.laps.at(-1) }); }
+    }
+  }
+  save(k, wet) { this.ev(wet ? 'splash' : 'rescue', k); const i = k.goodI; this.place(k, i, 0); k.ry = k.y; k.y += 5; k.rescue = 1.3; k.rocket = 0; k.glide = 0; if (k.hold) { k.hold = null; k.item = null; } k.boost = 0; k.stuck = 0; k.spin = 0; k.grounded = true; k.gy = k.ry; k.gRate = 0; }
+  help(k, st) {
+    const tr = this.track, m = tr.main; if (k.sf.cut) return st; const la = 6 + k.v * .5, f = k.i + la / m.ds, hw = tr.def.hw - 1.6;
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), o = this._h || (this._h = {}); m.point(f, 0, o); const nx = m.get(m.nx, f), nz = m.get(m.nz, f), lat = (k.x + fx * la - o.x) * nx + (k.z + fz * la - o.z) * nz;
+    const e = lat > hw ? lat - hw : lat < -hw ? lat + hw : 0; return clamp(st - clamp(e * .16, -.85, .85), -1, 1);
+  }
+  walls(k, dt) {
+    const tr = this.track, sf = k.sf; if (sf.cut) { const c = sf.cut, L = c.w - .7, o = Math.abs(sf.lat) - L; if (c.wall && o > 0 && sf.cutI > 7 && sf.cutI < c.M - 8) { const s = Math.sign(sf.lat), nx = c.get(c.nx, sf.cutI) * s, nz = c.get(c.nz, sf.cutI) * s; k.x -= nx * o; k.z -= nz * o; sf.lat = s * L; const into = Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz; if (into > 0) { if (into * k.v > 4) { this.ev('wall', k, { p: into * k.v, s }); k.v *= 1 - .4 * into; } else if (Math.random() < .25) this.ev('scrape', k, { s }); const d = wrapPi(Math.atan2(c.get(c.tx, sf.cutI), c.get(c.tz, sf.cutI)) - k.yaw); if (Math.abs(d) < 1.75) k.yaw += d * Math.min(1, dt * 7); } } return; } const i = Math.floor(k.i) % tr.N, s = Math.sign(sf.mainLat), w = s > 0 ? tr.wallR[i] : tr.wallL[i]; if (!w) return;
+    const lim = tr.def.hw + (k.glide && k.y > sf.y + 2.5 && !(tr.flag[i] & 1) ? (tr.def.id === 'neon' ? 1.5 : 7) : -.35), over = Math.abs(sf.mainLat) - lim; if (over <= 0 || over > 5) return;
+    const m = tr.main, nx = m.get(m.nx, k.i) * s, nz = m.get(m.nz, k.i) * s; k.x -= nx * over; k.z -= nz * over; sf.mainLat = sf.lat = s * lim; sf.y = m.get(m.y, k.i) - m.get(m.bank, k.i) * s * lim; for (const r of tr.ramps) { const d = tr.delta(r.i, k.i); if (d >= 0 && d <= r.len && Math.abs(sf.lat - r.lat) <= r.w) sf.y += r.h * (d / r.len) ** 1.25; }
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), into = (fx * nx + fz * nz) * Math.sign(k.v || 1);
+    const kin = k.kx * nx + k.kz * nz; if (kin > 0) { k.kx -= nx * kin * 1.5; k.kz -= nz * kin * 1.5; }
+    if (into > 0) { const p = into * Math.abs(k.v); if (p > 4) { this.ev('wall', k, { p, s }); k.kx -= nx * Math.min(7, p * .5); k.kz -= nz * Math.min(7, p * .5); k.v *= 1 - .45 * into; if (into > .55 && k.drift) k.drift = 0; } else { k.v -= k.v * .25 * dt; if (Math.random() < .25) this.ev('scrape', k, { s }); } const ty = Math.atan2(m.get(m.tx, k.i), m.get(m.tz, k.i)); const d = wrapPi(ty - k.yaw); if (Math.abs(d) < 1.75) k.yaw += d * Math.min(1, dt * 7); }
+  }
+  pose(k, dt) {
+    const tr = this.track, o = this._s || (this._s = {}), q = this._q || (this._q = { i: 0 }), fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), e = 1.1; let p = 0, r = 0;
+    if (k.grounded && !k.rescue) { const h = (x, z) => { q.i = k.i; tr.surface(x, z, q, o); return o.y; }; const f = h(k.x + fx * e, k.z + fz * e), b = h(k.x - fx * e, k.z - fz * e), R1 = h(k.x - fz * .8, k.z + fx * .8), L1 = h(k.x + fz * .8, k.z - fx * .8); p = clamp(Math.atan2(f - b, 2 * e), -.6, .6); r = clamp(Math.atan2(L1 - R1, 1.6), -.5, .5); }
+    else p = k.glide ? clamp(k.vy * .03, -.3, .22) : k.hopping ? 0 : clamp(k.vy * .025, -.35, .3);
+    k.pitch = damp(k.pitch, p, 14, dt); k.roll = damp(k.roll, r, 12, dt); if (k.trick) k.trickT = (k.trickT || 0) + dt;
+  }
+  aiMul(k) {
+    if (k.finished) return .8; const a = this.cls.ai + k.ai.skill - (k.id / this.karts.length) * .02 + (k.rival ? .012 : 0); let P = null, bd = 1e9; for (const p of this.players) if (!p.finished && !(p.auto && !p.rk)) { const d = Math.abs(p.total - k.total); if (d < bd) { bd = d; P = p; } } if (!P) return a;
+    const d = (k.total - P.total) * this.track.main.ds; if (k.rival) return a * (d > 0 ? 1 - .09 * smooth(14, 110, d) : 1 + .085 * smooth(14, 130, -d)); return a * (d > 0 ? 1 - .075 * smooth(25, 190, d) : 1 + .07 * smooth(25, 240, -d));
+  }
+  think(k, dt) {
+    const tr = this.track, m = tr.main, I = k.input, a = k.ai; a.t -= dt; a.wob += dt; if (this.state === 'count') return;
+    if (a.t < 0) { a.t = R.range(1.5, 4); a.off = R.range(-2.6, 2.6); }
+    const la = 7 + k.v * .42, f = k.i + la / m.ds, hw = tr.def.hw - 1.8; let want = tr.line[mod(Math.round(f), tr.N)] + a.off * .8, dodge = 0;
+    // 前方の罠と車を避け、風玉へ寄る
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+    const see = (x, z, r) => { const dx = x - k.x, dz = z - k.z, d = dx * fx + dz * fz, s = -dx * fz + dz * fx; return d > 1 && d < r ? { d, s } : null; };
+    for (const t of this.traps) { const q = see(t.x, t.z, 30); if (q && Math.abs(q.s) < 2) dodge += q.s > 0 ? -3 : 3; }
+    for (const o of this.karts) if (o !== k) { const q = see(o.x, o.z, 11); if (q && Math.abs(q.s) < 1.9 && o.v < k.v + 1) dodge += q.s > 0 ? -1.8 : 1.8; }
+    if (!k.item && k.roul <= 0) { let b = null, bd = 1e9; for (const o of this.orbs) if (o.t <= 0) { const d = tr.delta(k.i, o.i); if (d > 2 && d < 22) { const c = Math.abs(o.lat - k.lat); if (c < bd) { bd = c; b = o; } } } if (b && bd < 5) want = lerp(want, b.lat, .8); }
+    for (const p of tr.pads) { const d = tr.delta(k.i, p.i); if (d > 1 && d < 24) want = lerp(want, p.lat + a.off * .3, .6); }
+    for (const p of tr.drafts) { const d = tr.delta(k.i, p.i); if (d > 1 && d < 26 && k.id % 4 !== 3) want = lerp(want, p.lat + clamp(a.off * .4, -1.5, 1.5), .75); }
+    for (const h of this.haz) { if (h.type === 'ice') { if (h.st && tr.delta(k.i, h.i) > 0 && tr.delta(k.i, h.i) < 18 && Math.abs(want - h.lat) < 4) want = h.lat + (want > h.lat && h.lat < 2 || h.lat < -2 ? 4.4 : -4.4); } else if (h.type === 'truck') { const d = tr.delta(k.i, h.ci ?? h.i0); if (d > -3 && d < 17 && Math.abs(want - h.lat) < 3.4) want = h.lat - Math.sign(h.lat) * 4; } else if (h.type === 'log' && h.on) { const d = tr.delta(k.i, h.i); if (d > 0 && d < 15 && Math.abs(want - h.lat) < 3.2) want = h.lat - Math.sign(h.dir) * 4; } else if (h.type === 'wave') { const d = tr.delta(k.i, h.i0); if (d > -h.len && d < 14 && (h.w?.k || 0) > .15) want = Math.min(want * h.s, -hw * .55) * h.s; } }
+    if (k.rocket > 0) want = tr.line[mod(Math.round(f), tr.N)];
+    want = clamp(want + dodge, -hw, hw); const p = m.point(f, want, this._t || (this._t = {}));
+    const ang = wrapPi(Math.atan2(p.x - k.x, p.z - k.z) - k.yaw), need = clamp(-ang * 2.7, -2, 2);
+    let kc = 0; for (let j = 4; j < 20; j += 4) kc += m.k[mod(Math.round(k.i + j), tr.N)]; kc /= 4;
+    if (!k.drift) { I.steer = clamp(need / (k.turn * 1.12), -1, 1); I.drift = false; if (Math.abs(kc) > 1 / 62 && k.v > 22 && Math.sign(need) === Math.sign(kc) && Math.abs(need) > .45 && k.sf.road && !k.spin) { I.drift = true; I.steer = Math.sign(kc); } else if (k.wantDrift > 0 && !k.grounded) { I.drift = true; I.steer = Math.sign(kc) || 1; } }
+    else { I.steer = clamp((need / (k.turn * .93 * 1.12) * k.drift - .98) / .78, -1, 1) * k.drift; I.drift = !(need * k.drift < -.05 || (Math.abs(kc) < 1 / 110 && need * k.drift < .45)); }
+    let kmax = 0; for (let j = 2; j < 16; j += 2) kmax = Math.max(kmax, Math.abs(m.k[mod(Math.round(k.i + j), tr.N)])); const vs = 1.75 * k.turn / Math.max(kmax, .001);
+    I.gas = 1; I.brake = (Math.abs(ang) > .75 && k.v > 15) || k.v > vs * 1.25 && k.rocket <= 0 ? 1 : 0; if (k.sf.surf === 'off' && Math.abs(ang) > .5 && k.v > 14) I.brake = 1;
+    if (k.glide) I.drift = false; else if (!k.grounded && k.air > .15 && !k.hopping && !k.trick && R() < .06) I.drift = true;
+    // アイテムの使いどころ
+    I.item = false; I.dir = 0; if (k.hold && a.keep > 0) { a.keep -= dt; I.item = true; } else if (k.hold) I.dir = a.dir || 0; else if (k.item && !k.finished && this.clock > 6) {
+      a.useT -= dt; if (a.useT < 0) {
+        const it = k.item, ahead = this.karts.find(o => o.place === k.place - 1), behind = this.karts.find(o => o.place === k.place + 1), ga = ahead ? (ahead.total - k.total) * m.ds : 999, gb = behind ? (k.total - behind.total) * m.ds : 999; let u = false;
+        if (it === 'boost' || it === 'triple') u = Math.abs(kc) < 1 / 90 && k.boost <= 0 && k.sf.road; else if (it === 'ball') u = ga < 26 && Math.abs(ang) < .12; else if (it === 'homing') u = ga < 90; else if (it === 'oil') u = gb < 25; else if (it === 'shield') u = gb < 40 || R() < .3; else u = true;
+        if (it === 'twister') u = true; const rear = it === 'ball' && gb < 16 && gb > 4 && ga > 26; if (rear) u = true; if (u || R() < .04) { I.item = true; a.dir = rear ? -1 : it === 'oil' && ga < 26 && gb > 30 ? 1 : 0; a.keep = HOLD.has(it) && gb < 45 && R() < .55 ? R.range(1, 4) : 0; } a.useT = R.range(.35, 1.2);
+      }
+    } else a.useT = R.range(1, 4);
+  }
+  collide() {
+    const K = this.karts;
+    for (let a = 0; a < K.length; a++) for (let b = a + 1; b < K.length; b++) {
+      const p = K[a], q = K[b]; if (p.rescue > 0 || q.rescue > 0) continue; const dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; if (d2 > 5.3 || Math.abs(p.y - q.y) > 1.8 || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, ov = HITR * 2 - d; if (ov <= 0) continue; const wp = p.weight * (p.rocket > 0 ? 6 : 1), wq = q.weight * (q.rocket > 0 ? 6 : 1), s = wp + wq;
+      p.x -= nx * ov * wq / s; p.z -= nz * ov * wq / s; q.x += nx * ov * wp / s; q.z += nz * ov * wp / s;
+      const rv = (Math.sin(p.yaw) * p.v + p.kx - Math.sin(q.yaw) * q.v - q.kx) * nx + (Math.cos(p.yaw) * p.v + p.kz - Math.cos(q.yaw) * q.v - q.kz) * nz;
+      const j = clamp(rv * .55 + 1.4, 0, 9); p.kx -= nx * j * wq / s * 1.6; p.kz -= nz * j * wq / s * 1.6; q.kx += nx * j * wp / s * 1.6; q.kz += nz * j * wp / s * 1.6;
+      if (p.rocket > 0) this.hit(q, 'rocket', p); if (q.rocket > 0) this.hit(p, 'rocket', q);
+      if (rv > 2.5 && (p.isPlayer || q.isPlayer)) this.ev('kartbump', p.isPlayer ? p : q, { p: rv });
+    }
+    for (const k of K) { // スリップストリーム
+      let ok = false; if (k.v > 24) for (const o of K) if (o !== k) { const dx = o.x - k.x, dz = o.z - k.z, f = dx * Math.sin(k.yaw) + dz * Math.cos(k.yaw), s = Math.abs(-dx * Math.cos(k.yaw) + dz * Math.sin(k.yaw)); if (f > 2.5 && f < 15 && s < 1.5 && o.v > 20) { ok = true; break; } }
+      const was = k.slip > .4; k.slip = k.slip < 0 ? k.slip + 1 / 60 : ok ? k.slip + 1 / 60 : Math.max(0, k.slip - 1 / 40); if (!was && k.slip > .4) this.ev('slip', k); if (k.slip > 1.5) { k.slip = -1.6; this.addBoost(k, .85, .9); this.ev('slipburst', k); }
+    }
+  }
+  roll(k) {
+    const n = this.karts.length, r = n > 1 ? (k.place - 1) / (n - 1) : .5, F = { oil: 38, shield: 24, ball: 24, boost: 14 }, M = { boost: 24, ball: 18, homing: 24, triple: 12, shield: 9, oil: 9, storm: 4 }, B = { triple: 32, rocket: 24, storm: 13, homing: 12, boost: 19 }; if (n > 3 && this.clock > 22 && r > .4 && !this.shots.some(s => s.type === 'twister')) { M.twister = 6; B.twister = 11; }
+    const W = {}, add = (o, f) => { if (f > 0) for (const q in o) W[q] = (W[q] || 0) + o[q] * f; }; add(F, 1 - sat(r / .4)); add(M, 1 - Math.abs(r - .45) / .5); add(B, sat((r - .5) / .5));
+    if (this.mode === 'free') return R.pick(['boost', 'triple', 'rocket', 'shield']); if (this.shots.some(s => s.type === 'cloud') || this.clock < 14) { delete W.storm; if (this.clock < 14) delete W.rocket; }
+    let s = 0; for (const q in W) s += W[q]; let x = R() * s; for (const q in W) { x -= W[q]; if (x <= 0) return q; } return 'boost';
+  }
+  use(k, dir = 0) {
+    const it = k.item, fx = Math.sin(k.yaw), fz = Math.cos(k.yaw); if (it === 'triple' && --k.itemN > 0); else { k.item = null; k.itemN = 0; }
+    this.ev('use', k, { it, dir });
+    if (it === 'boost' || it === 'triple') this.addBoost(k, 1.35, 1.12);
+    else if (it === 'ball') { const s = dir < 0 ? -1 : 1; this.shots.push({ type: 'ball', x: k.x + fx * 2.4 * s, z: k.z + fz * 2.4 * s, y: k.y + .6, dx: fx * s, dz: fz * s, v: s < 0 ? 34 : Math.max(56, k.v + 22), i: k.i, own: k, life: 5, safe: .25, vy: 0, sf: {} }); }
+    else if (it === 'homing') { const t = this.karts.filter(o => !o.finished && o.place < k.place).sort((a, b) => b.place - a.place)[0]; this.shots.push({ type: 'homing', x: k.x + fx * 2, z: k.z + fz * 2, y: k.y + 1.6, i: k.i, lat: k.lat, v: Math.max(50, k.v + 18), own: k, tgt: t, life: 9, safe: .3, sf: {}, dx: fx, dz: fz }); }
+    else if (it === 'twister') this.shots.push({ type: 'twister', x: k.x + fx * 3, z: k.z + fz * 3, y: k.y + 2, dx: fx, dz: fz, i: k.i, own: k, life: 40, safe: 1, lock: 0, sf: {} });
+    else if (it === 'oil') { const D = dir > 0 ? 24 : -2.6, x = k.x + fx * D, z = k.z + fz * D, q = { i: k.i }, o = {}; this.track.surface(x, z, q, o); this.traps.push({ x, z, y: o.y, own: k, arm: .5, t: 0, fx: k.x, fy: k.y + 1, fz: k.z, fly: dir > 0 ? .55 : 0, yaw: k.yaw, i: q.i }); if (this.traps.length > 40) this.traps.shift(); }
+    else if (it === 'shield') k.shield = 8;
+    else if (it === 'storm') { for (const o of this.karts) if (o !== k && o.total > k.total && !o.finished) { if (o.shield > 0) { o.shield = 0; this.ev('block', o); } else if (o.rocket <= 0) { o.slow = lerp(2.4, 4.2, 1 - (o.place - 1) / this.karts.length); o.v *= .5; if (o.item !== 'triple') { o.item = null; o.hold = null; o.itemN = 0; } this.ev('zap', o); } } this.ev('storm', k); }
+    else if (it === 'rocket') { k.rocket = 4.6 + (k.place > this.karts.length * .7 ? 1.2 : 0); k.wasAuto = k.auto; k.drift = 0; this.ev('rocket', k); }
+  }
+  hit(k, by, own) {
+    if (k.inv > 0 || k.rocket > 0 || k.rescue > 0 || k.finished) return false; if (k.shield > 0) { k.shield = 0; k.inv = .6; this.ev('block', k); return true; }
+    const lose = Math.min(3, k.coins); if (lose) { k.coins -= lose; this.ev('coinlose', k, { n: lose }); } if (k.hold) { k.hold = null; k.item = null; } k.glide = 0; k.spin = by === 'oil' ? 1 : 1.25; k.inv = 2.6; k.v *= by === 'oil' ? .4 : .18; k.boost = 0; k.drift = 0; k.charge = 0; k.level = 0; if (by !== 'oil') { k.vy = by === 'twister' ? 11 : 7; k.grounded = false; k.hopping = true; } this.ev('hit', k, { by, own }); return true;
+  }
+  pickCoins(dt) {
+    for (const c of this.coins) { if (c.t > 0) { c.t -= dt; continue; } for (const k of this.karts) { const dx = k.x - c.x, dz = k.z - c.z; if (dx * dx + dz * dz < (c.air ? 9 : 3) && Math.abs(k.y + .8 - c.y) < (c.air ? 3.2 : 1.5) && k.rescue <= 0 && !k.finished) { c.t = this.karts.length > 1 ? 7 : 12; if (k.coins < 10) k.coins++; k.got = (k.got || 0) + 1; this.ev('coin', k, { c }); break; } } }
+  }
+  hazards(dt) {
+    const tr = this.track, m = tr.main, hw = tr.def.hw, T = Math.max(0, this.clock); const P = this._hp || (this._hp = {});
+    for (const h of this.haz) {
+      if (h.type === 'wave') { const w = h.w = waveAt(h, T, hw); if (w.k < .4 || w.warn) continue; for (const k of this.karts) { const d = tr.delta(h.i0, k.i); if (d < 0 || d > h.len || k.lat * h.s < w.edge || k.y > k.gy + 1.6 || k.rocket > 0 || k.shield > 0 || k.rescue > 0) continue; if (k.wet <= 0) this.ev('wet', k); k.wet = Math.max(k.wet, .35); const nx = m.get(m.nx, k.i) * h.s, nz = m.get(m.nz, k.i) * h.s; k.kx -= nx * 30 * dt * w.k; k.kz -= nz * 30 * dt * w.k; } }
+      else if (h.type === 'log') { const R0 = hw + 13, tau = mod(T + h.ph, h.per), lat = -h.s * R0 + h.s * 8.5 * tau; h.on = Math.abs(lat) <= R0; h.lat = lat; h.dir = h.s; h.roll = tau * 8.5 / .75; if (!h.on) continue; m.point(h.i, lat, P); const q = { i: h.i }, o = h.o || (h.o = {}); tr.surface(P.x, P.z, q, o); h.x = P.x; h.z = P.z; h.y = o.y + .75; h.yaw = P.yaw; for (const k of this.karts) if (Math.abs(tr.delta(h.i, k.i)) * m.ds < 3.4 && Math.abs(k.lat - lat) < 1.5 && Math.abs(k.y + .5 - h.y) < 1.5) { if (this.hit(k, 'log')) { k.kx += m.get(m.nx, h.i) * h.s * 6; k.kz += m.get(m.nz, h.i) * h.s * 6; } } }
+      else if (h.type === 'truck') { h.ci = mod(h.i0 + h.v * T / m.ds, tr.N); m.point(h.ci, h.lat, P); h.x = P.x; h.y = P.y; h.z = P.z; h.yaw = P.yaw; h.pitch = Math.atan(m.get(m.slope, h.ci)); for (const k of this.karts) { const d = tr.delta(h.ci, k.i) * m.ds, l = k.lat - h.lat; if (Math.abs(d) > 5.9 || Math.abs(l) > 2.2 || Math.abs(k.y - h.y) > 3 || k.rocket > 0 || k.rescue > 0 || k.sf.cut) continue; const s = Math.abs(l) < .3 ? -Math.sign(h.lat) : Math.sign(l), nx = m.get(m.nx, k.i), nz = m.get(m.nz, k.i); if (d < -3.5 && k.v > h.v + 8 && Math.abs(l) < 1.9) this.hit(k, 'truck'); k.x += nx * s * 7 * dt; k.z += nz * s * 7 * dt; k.kx += nx * s * 20 * dt; k.kz += nz * s * 20 * dt; if (d < -3.5) k.v = Math.min(k.v, h.v); if (k.bumpT !== Math.floor(T * 2)) { k.bumpT = Math.floor(T * 2); this.ev('bump', k, { p: 7 }); } } }
+      else if (h.type === 'ice') { if (h.st) { h.t += dt; if (h.st === 1 && h.t > 1) { h.st = 2; h.t = 0; this.ev('icebreak', null, { x: h.x, y: h.y, z: h.z }); } else if (h.st === 2 && h.t > 5.5) { h.st = 0; h.t = 0; } } if (this.state === 'go') for (const k of this.karts) { if (!k.grounded || k.rescue > 0) continue; const dx = k.x - h.x, dz = k.z - h.z, d = dx * dx + dz * dz; if (d < h.r * h.r) { if (!h.st) { h.st = 1; h.t = 0; this.ev('icecrack', null, { x: h.x, y: h.y, z: h.z }); } else if (h.st === 2 && d < (h.r - .5) ** 2 && k.rocket <= 0 && k.inv <= 0) this.save(k, true); } } }
+    }
+  }
+  twister(s, dt) {
+    const tr = this.track, m = tr.main; if (!s.lock) { const t = s.tgt = this.order.find(k => !k.finished); if (!t) { s.life = 0; return; } tr.main.locate(s.x, s.z, s.i, 24, tr._o); s.i = tr._o.i; const p = m.point(s.i + 6, 0, this._tw || (this._tw = {})), a = Math.atan2(p.x - s.x, p.z - s.z), v = 74 * Math.max(1, this.cls.mul); s.dx = Math.sin(a); s.dz = Math.cos(a); s.x += s.dx * v * dt; s.z += s.dz * v * dt; s.y = damp(s.y, p.y + 3, 6, dt); if (Math.hypot(t.x - s.x, t.z - s.z) < 34) { s.lock = 2.6; this.ev('twwarn', t); } return; }
+    const t = s.tgt; s.lock -= dt; s.x = damp(s.x, t.x, 9, dt); s.z = damp(s.z, t.z, 9, dt); s.y = t.y + Math.max(0, s.lock) * 2.6; if (t.finished) { s.life = 0; return; }
+    if (s.lock <= .02) { s.life = 0; this.ev('twister', t, { x: t.x, y: t.y, z: t.z }); for (const k of this.karts) { const d = Math.hypot(k.x - s.x, k.z - s.z); if (d < 4.4 && k.rescue <= 0) { if (k.boost > 0 || k.glide || k.rocket > 0) this.ev('twdodge', k); else this.hit(k, 'twister', s.own); } } }
+  }
+  items(dt) {
+    const tr = this.track, m = tr.main;
+    for (const o of this.orbs) { if (o.t > 0) { o.t -= dt; continue; } for (const k of this.karts) { const dx = k.x - o.x, dz = k.z - o.z; if (dx * dx + dz * dz < 4.4 && Math.abs(k.y + 1 - o.y) < 2.6) { o.t = 3.2; if (!k.item && k.roul <= 0 && !k.finished) k.roul = k.auto ? 1 : 1.5; this.ev('orb', k, { o }); break; } } }
+    for (const s of this.shots) {
+      s.life -= dt; s.safe -= dt; if (s.type === 'twister') { this.twister(s, dt); continue; } const k = { i: s.i };
+      if (s.type === 'ball') {
+        s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; tr.surface(s.x, s.z, k, s.sf); s.i = k.i; const i = Math.floor(s.i) % tr.N, sd = Math.sign(s.sf.mainLat), w = sd > 0 ? tr.wallR[i] : tr.wallL[i];
+        if (Math.abs(s.sf.mainLat) > tr.def.hw - .2 && !s.sf.cut) { if (w || Math.abs(s.sf.mainLat) > tr.def.hw + 6) { const nx = m.nx[i] * sd, nz = m.nz[i] * sd, d = s.dx * nx + s.dz * nz; if (d > 0) { s.dx -= 2 * d * nx; s.dz -= 2 * d * nz; this.ev('ping', null, { x: s.x, y: s.y, z: s.z }); } } }
+        s.vy -= 40 * dt; s.y += s.vy * dt; if (s.y < s.sf.y + .5) { s.y = s.sf.y + .5; s.vy = 7; }
+      } else {
+        const t = s.tgt; tr.main.locate(s.x, s.z, s.i, 24, tr._o); s.i = tr._o.i; const lat0 = tr._o.lat; let gx, gz, ty;
+        if (t && !t.finished && Math.hypot(t.x - s.x, t.z - s.z) < 22) { gx = t.x; gz = t.z; ty = t.y + .9; } else { const p = m.point(s.i + 8, clamp(tr.line[mod(Math.round(s.i + 8), tr.N)], -4, 4), this._t2 || (this._t2 = {})); gx = p.x; gz = p.z; ty = p.y + 1.7; }
+        const a = Math.atan2(gx - s.x, gz - s.z), c = Math.atan2(s.dx, s.dz), n = c + clamp(wrapPi(a - c), -4.5 * dt, 4.5 * dt); s.dx = Math.sin(n); s.dz = Math.cos(n); s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; s.y = damp(s.y, ty, 9, dt);
+        if (t === this.player && !s.warned && Math.hypot(t.x - s.x, t.z - s.z) < 60) { s.warned = 1; this.ev('warn', t); }
+      }
+      for (const q of this.karts) { if (q === s.own && s.safe > 0) continue; const dx = q.x - s.x, dz = q.z - s.z; if (dx * dx + dz * dz < 3.6 && Math.abs(q.y + .7 - s.y) < 2.2 && q.rescue <= 0) { if (q.hold && (s.dx * Math.sin(q.yaw) + s.dz * Math.cos(q.yaw)) > .2) { q.hold = null; q.item = null; q.inv = Math.max(q.inv, .4); this.ev('guard', q); } else this.hit(q, s.type, s.own); s.life = 0; this.ev('boom', q, { x: s.x, y: s.y, z: s.z }); break; } }
+      for (const t of this.traps) if (s.life > 0) { const dx = t.x - s.x, dz = t.z - s.z; if (dx * dx + dz * dz < 2.2 && s.type === 'ball') { t.dead = true; s.life = 0; this.ev('boom', null, { x: s.x, y: s.y, z: s.z }); } }
+    }
+    this.shots = this.shots.filter(s => s.life > 0);
+    for (const k of this.karts) if (k.hold) { const x = k.x - Math.sin(k.yaw) * 2.1, z = k.z - Math.cos(k.yaw) * 2.1; for (const q of this.karts) if (q !== k && Math.abs(q.y - k.y) < 1.5 && Math.hypot(q.x - x, q.z - z) < 1.35 && q.inv <= 0 && q.rescue <= 0) { const it = k.hold; k.hold = null; k.item = null; this.hit(q, it, k); this.ev('guard', k); break; } }
+    for (const t of this.traps) { t.arm -= dt; t.t += dt; if (t.fly > 0) { t.fly -= dt; continue; } for (const k of this.karts) { if (k === t.own && t.arm > 0) continue; const dx = k.x - t.x, dz = k.z - t.z; if (dx * dx + dz * dz < 2.7 && Math.abs(k.y - t.y) < 1) { if (this.hit(k, 'oil', t.own) || k.rocket > 0) { t.dead = true; break; } } } }
+    this.traps = this.traps.filter(t => !t.dead && t.t < 60);
+    for (const k of this.karts) if (!k.finished && !k.isPlayer === false) { if (k.rocket > 0 && !k.auto) { k.auto = true; k.rk = true; } else if (k.rocket <= 0 && k.rk) { k.auto = false; k.rk = false; k.input = { steer: 0, gas: 1, brake: 0, drift: false, item: false }; } }
+  }
+  rank() { const l = [...this.karts].sort((a, b) => a.finished && b.finished ? a.place - b.place : a.finished ? -1 : b.finished ? 1 : b.total - a.total); l.forEach((k, i) => { if (!k.finished) k.place = i + 1; }); this.order = l; }
+  /* 未完走のカートにも順位と見込みタイムを付ける */
+  settle() { let last = 0; for (const k of this.order) { if (!k.finished) { const rem = (this.laps * this.track.N - k.total) * this.track.main.ds; k.time = Math.max(last + .05, this.clock + rem / (k.vmax * .9)); } last = k.time; } return this.order; }
+}
