@@ -2,10 +2,10 @@
 const P = 'kazami.', KEYS = ['set', 'sel', 'prog', 'best', 'gp', 'seen', 'aq', 'tracks', 'gst'], VER = 2, obj = v => v && typeof v === 'object' && !Array.isArray(v);
 const OK = { set: obj, sel: obj, prog: v => obj(v) && (v.gp === undefined || obj(v.gp)) && (v.birds === undefined || obj(v.birds)), best: v => obj(v) && Object.values(v).every(r => r && isFinite(r.t)), gp: v => v === null || (obj(v) && Number.isInteger(v.i) && v.i >= 0 && v.i < 4 && obj(v.pts)), seen: v => isFinite(v), aq: v => typeof v === 'string' || obj(v), tracks: v => Array.isArray(v) && v.every(t => t && Array.isArray(t.pts) && Array.isArray(t.parts)), gst: v => Array.isArray(v) && v.every(g => g && typeof g.code === 'string' && isFinite(g.t)) };
 const raw = k => { try { return localStorage.getItem(P + k); } catch { return null; } }, parse = (k, s) => { try { const v = JSON.parse(s); return OK[k] && !OK[k](v) ? undefined : v; } catch { return undefined; } };
-export const recovered = [];
+export const recovered = [], health = { ok: true };
 export const store = {
   get(k, d) { const s = raw(k); if (s == null) return d; const v = parse(k, s); return v === undefined ? d : v; },
-  set(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch { return false; } },
+  set(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); return health.ok = true; } catch { return health.ok = false; } },
   del(k) { try { localStorage.removeItem(P + k); } catch { } },
   boot() { // 壊れた項目を控えから戻し、正常なら控えを更新
     let b = {}; try { b = JSON.parse(raw('bak') || '{}').data || {}; } catch { } const good = {};
