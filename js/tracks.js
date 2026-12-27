@@ -102,6 +102,8 @@ export class Path {
   point(f, lat, out = {}) { out.x = this.get(this.x, f) + this.get(this.nx, f) * lat; out.z = this.get(this.z, f) + this.get(this.nz, f) * lat; out.y = this.get(this.y, f) - this.get(this.bank, f) * lat; out.yaw = Math.atan2(this.get(this.tx, f), this.get(this.tz, f)); return out; }
 }
 
+/* コースごとの見せ場：[場所, 手前で始まる距離m, 名前, 続く秒数]。2周目に、選手が近づくと始まる */
+export const SCENES = { coast: [.205, 105, 'イルカの群れが橋を跳び越える', 9], maple: [.565, 95, '大鉄橋を蒸気機関車が並んで走る', 13], neon: [.075, 110, '光の編隊が夜空に絵を描く', 17], aurora: [.055, 90, '光のトナカイが並んで駆ける', 13], city: [.05, 110, '巨大旅客機が頭上をかすめる', 9], sky: [.60, 110, '雲海の龍が回廊を舞う', 14], sakura: [.055, 100, '大空のこいのぼりが峠を泳ぐ', 15], frozen: [.045, 80, '大雪崩が横を駆け下りる', 11], volcano: [.055, 100, '大噴火。溶岩の近道が開いた', 16], aqua: [.03, 70, 'クジラが並んで泳ぐ', 15], sunset: [.055, 128, '島ほどの大亀が浮かび上がる', 16], clock: [.065, 95, '大時計の鐘が時を遅くする', 13], space: [.135, 66, '大彗星が頭上を通り過ぎる', 11], dream: [.045, 108, '巨大びっくり箱が飛び出す', 15] };
 /* 左右反転したコース定義 */
 export const mirrorDef = d => ({ ...d, _t: null, mirror: true, pts: d.pts.map(p => [-p[0], p[1], p[2]]), walls: d.walls.map(([a, b, s, t]) => [a, b, -s, t]), pads: d.pads.map(([a, l]) => [a, -l]), ramps: d.ramps.map(([a, l, ...r]) => [a, -l, ...r]), drafts: d.drafts.map(([a, l]) => [a, -l]), haz: d.haz.map(h => ({ ...h, s: -(h.s || 1) })), natural: n => { const f = d.natural(n); return (x, z) => f(-x, z); } });
 /* 逆走：進む向きを反対にする。位置は 1-f、左右は反転 */
@@ -149,7 +151,7 @@ export class Track {
     const N = this.N, L = []; for (const h of def.haz) {
       if (h.type === 'wave') L.push({ ...h, i0: h.at * N, len: 44 / this.main.ds }); else if (h.type === 'log') L.push({ ...h, i: h.at * N }); else if (h.type === 'gate' || h.type === 'spin' || h.type === 'fall') L.push({ ...h, i: h.at * N, ...this.main.point(h.at * N, 0) });
       else if (h.type === 'truck') for (let k = 0; k < h.n; k++) L.push({ type: 'truck', skin: h.skin, s: h.s, lat: 5 * h.s, i0: N * (.16 + .68 * k / (h.n - 1)), v: 15, col: k });
-      else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 3.6 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.7 }); }
+      else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 4.7 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.5 }); }
     } return L;
   }
   /* 風のリング・風の道・風見鶏の位置 */
@@ -163,7 +165,7 @@ export class Track {
     const t = this.def.tornado; this.tornado = this.storm && t ? { i: t[0] * N, lat: t[1] * this.mx, w: 3.8, tor: true } : null;
   }
   /* 風の門：近道の向きに風が吹いている間だけ開く。嵐の最終ラップは開いたまま */
-  gateOpen(c) { return this.open || this.windOn && Math.cos(this.windAt.a - c.yaw) * this.windAt.s > .22; }
+  gateOpen(c) { return this.open || this.erupt || this.windOn && Math.cos(this.windAt.a - c.yaw) * this.windAt.s > .22; }
   /* 風向き a のとき、風の道が道のどちら側にできるか */
   laneLat(l, a) { const yaw = Math.atan2(this.main.tx[mod(l.i + 12, this.N)], this.main.tz[mod(l.i + 12, this.N)]); return (Math.sin(a - yaw) > 0 ? -1 : 1) * this.def.hw * .55; }
   makeCoins() { // 風車コイン：走行ライン沿いと、上昇気流の先の空中

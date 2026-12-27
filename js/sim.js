@@ -1,7 +1,7 @@
 // レースの物理・AI・アイテム（描画に依存しない）
 import { clamp, lerp, damp, sat, smooth, mod, wrapPi, rng, TAU } from './util.js';
 import { CLASSES, VEHICLES } from './data.js';
-import { waveAt } from './tracks.js';
+import { waveAt, SCENES } from './tracks.js';
 import { PERSONA } from './data.js';
 
 const G = 30, HITR = 1.15;
@@ -33,7 +33,7 @@ class Kart {
 export class Race {
   constructor({ track, entries, laps = 3, cls = 1, mode = 'race', rule = null, assist = false, wind = false, storm = false, items = true, wet = 0, cpLeft = 0 }) {
     Object.assign(this, { track, laps, mode, rule, assist, cls: CLASSES[cls], t: 0, clock: -4.2, state: 'count', events: [], shots: [], traps: [] });
-    this.karts = entries.map((e, i) => new Kart(i, e, this)); this.players = this.karts.filter(k => k.isPlayer); if (!this.players.length) this.players = [this.karts[0]]; this.player = this.players[0]; this.coins = track.coins.map(c => ({ ...c, t: 0 })); this.hazAll = track.haz.map(h => ({ ...h, st: 0, t: 0 })); this.haz = this.hazAll.filter(h => !h.lap); this.lead = 0; this.useItems = items; this.stormMode = storm; this.storming = false; track.open = false; track.windOn = false; for (const c of track.cuts) c.was = undefined; for (const r of track.ramps) r.lit = false; this.drafts = track.drafts; const wa = R.range(0, Math.PI * 2); this.wind = { on: wind, a: wa, s: wind ? R.range(.35, .7) : 0, ta: wa, ts: .5, next: R.range(16, 24), warned: false };
+    this.karts = entries.map((e, i) => new Kart(i, e, this)); this.players = this.karts.filter(k => k.isPlayer); if (!this.players.length) this.players = [this.karts[0]]; this.player = this.players[0]; this.coins = track.coins.map(c => ({ ...c, t: 0 })); this.hazAll = track.haz.map(h => ({ ...h, st: 0, t: 0 })); this.haz = this.hazAll.filter(h => !h.lap); this.lead = 0; this.useItems = items; this.stormMode = storm; this.storming = false; track.open = false; track.windOn = false; track.erupt = false; const sc = SCENES[track.def.id]; this.scn = sc && rule !== 'arena' && !track.def.gen ? { i: (track.def.reverse ? 1 - sc[0] : sc[0]) * track.N, lead: sc[1] / track.main.ds, name: sc[2], dur: sc[3], t: -1, lap: laps < 2 || rule === 'drift' || mode === 'free' ? 0 : 1, wi: 0 } : null; for (const c of track.cuts) c.was = undefined; for (const r of track.ramps) r.lit = false; this.drafts = track.drafts; const wa = R.range(0, Math.PI * 2); this.wind = { on: wind, a: wa, s: wind ? R.range(.35, .7) : 0, ta: wa, ts: .5, next: R.range(16, 24), warned: false };
     this.zones = []; this.wetK = wet; this.alive = entries.length; this.outNext = 26; this.strongT = -99; this.limit = rule === 'drift' ? 95 : rule === 'arena' ? 150 : 0; this.finishedN = 0; if (rule === 'check') this.cp = { left: 18 + cpLeft, n: 0, next: 1, bonus: 0 }; this.orbs = items ? track.orbs.map(o => ({ ...o, t: 0 })) : [];
     this.karts.forEach((k, i) => {
       const per = track.def.hw > 7.8 ? 4 : 3, row = Math.floor(i / per), col = i % per, n = this.karts.length;
@@ -44,13 +44,19 @@ export class Race {
     if (mode === 'time') { this.player.item = 'triple'; this.player.itemN = 3; }
     this.rank();
   }
+  /* 見せ場：近づいた選手がいたら1レースに1度だけ始める */
+  scene(dt) {
+    const c = this.scn, T = this.track; if (c.t >= c.dur) return;
+    if (c.t < 0) { if (this.state === 'count') return; for (const k of this.players) { if (k.lap < c.lap || k.finished || k.out || k.total < 0) continue; const d = T.delta(k.i, c.i); if (d > 0 && d < c.lead) { c.t = 0; c.k = k; c.wi = mod(k.i - 20 / T.main.ds, T.N); if (T.def.id === 'volcano' && this.mode !== 'time' && this.mode !== 'free') { T.erupt = true; for (const q of T.cuts) if (q.storm) q.was = true; } this.ev('scene', k, { name: c.name, id: T.def.id }); break; } } return; }
+    c.t += dt; if (T.def.id === 'aqua') { const v = clamp(34 + (T.delta(c.wi, c.k.i) * T.main.ds + 27) * .5, 14, 54); c.wi = mod(c.wi + v * dt / T.main.ds, T.N); if (this.mode !== 'time' && c.t > 2 && c.t < c.dur - 2) for (const k of this.karts) if (Math.abs(T.delta(c.wi, k.i) * T.main.ds + 20) < 26 && k.sf.road && !k.finished && !k.out) k.tailw = Math.max(k.tailw, .3); }
+  }
   ev(type, k, d) { this.events.push({ type, k, ...d }); }
   place(k, i, lat, lift = 0) { const p = this.track.main.point(i, lat); k.x = p.x; k.z = p.z; k.y = p.y + lift; k.yaw = p.yaw; k.i = i; k.v = 0; k.vy = 0; k.kx = k.kz = 0; k.drift = 0; k.charge = 0; k.vis = 0; this.track.surface(k.x, k.z, k, k.sf); k.prevProg = k.sf.prog; }
   step(dt) {
     this.t += dt; const prev = this.clock; this.clock += dt;
     if (this.state === 'count') { for (const s of [-3, -2, -1]) if (prev < s && this.clock >= s) this.ev('count', null, { n: -s }); if (this.clock >= 0) { this.state = 'go'; this.ev('go'); for (const k of this.karts) if (k.auto) { const q = R(); if (q < .16) this.addBoost(k, 1.3, 1); else if (q < .5) this.addBoost(k, .7, 1); else if (q > .96) { k.stall = .9; this.ev('stall', k); } } else if (k.startPress != null) { const p = k.startPress; if (p > -.24) { this.addBoost(k, 1.7, 1.05); this.ev('startdash', k, { l: 2 }); } else if (p > -.6) { this.addBoost(k, .85, .9); this.ev('startdash', k, { l: 1 }); } else { k.stall = 1.1; this.ev('stall', k); } } } }
     if (this.rule) this.judge(dt); this.blow(dt); for (const k of this.karts) { if (k.out) continue; if (k.auto) this.think(k, dt); this.move(k, dt); this.windUse(k, dt); }
-    this.hazards(dt); this.collide(dt); this.items(dt); this.pickCoins(dt); this.rank();
+    if (this.scn) this.scene(dt); this.hazards(dt); this.collide(dt); this.items(dt); this.pickCoins(dt); this.rank();
   }
   /* ---- 風：向きと強さはゆっくり変わり、3秒前に予告する ---- */
   blow(dt) {
@@ -204,7 +210,7 @@ export class Race {
     for (const z of this.zones) if (z.own !== k) { const q = see(z.x, z.z, 26); if (q && Math.abs(q.s) < z.r + 1) dodge += (q.s > 0 ? -1 : 1) * z.r; }
     if (a.mis > 0) want += a.ms * 4.5;
     if (k.rocket > 0) want = tr.line[mod(Math.round(f), tr.N)];
-    want = clamp(want + dodge, -hw, hw); const p = m.point(f, want, this._t || (this._t = {}));
+    want = clamp(want + dodge, -hw, hw); for (const h of this.haz) if (h.type === 'ice' && h.st) { const d = tr.delta(k.i, h.i) * m.ds; if (d > -1 && d < 50) want = h.lat > 0 ? Math.min(want, h.lat - 4.7) : Math.max(want, h.lat + 4.7); } const p = m.point(f, want, this._t || (this._t = {}));
     const ang = wrapPi(Math.atan2(p.x - k.x, p.z - k.z) - k.yaw), need = clamp(-ang * 2.7, -2, 2);
     let kc = 0; for (let j = 4; j < 20; j += 4) kc += m.k[mod(Math.round(k.i + j), tr.N)]; kc /= 4;
     if (!k.drift) { I.steer = clamp(need / (k.turn * 1.12), -1, 1); I.drift = false; if (a.mis <= 0 && Math.abs(kc) > 1 / (62 * k.per.drift) && k.v > 22 && Math.sign(need) === Math.sign(kc) && Math.abs(need) > .45 && k.sf.road && !k.spin) { I.drift = true; I.steer = Math.sign(kc); } else if (k.wantDrift > 0 && !k.grounded) { I.drift = true; I.steer = Math.sign(kc) || 1; } }
