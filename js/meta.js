@@ -107,4 +107,4 @@ ACH.push({ id: 'rv1', name: '受けて立つ', desc: '挑戦状のライバル�
 /* いちばん近い目標を1つ */
 export function nextGoal(p) { const L = []; for (const a of ACH) if (!p.ach[a.id] && a.n > 1) { const v = a.f(p); if (v > 0) L.push([v / a.n, `「${a.name}」まで`, a.desc, v, a.n]); } for (const g of ['day', 'week']) for (const q of p.md[g]?.l || []) if (!q.done && q.v) L.push([q.v / q.n + .05, g === 'day' ? 'デイリーミッション' : 'ウィークリーミッション', q.t.replace('#', q.n), q.v, q.n]); L.sort((a, b) => b[0] - a[0]); return L[0]; }
 
-ACH.push({ id: 'sc1', name: '島の目撃者', desc: 'コースの見せ場を1つ見る', f: p => Object.keys(p.sc || {}).length, n: 1 }, { id: 'sc14', name: '14の絶景', desc: '全コースの見せ場を見る', f: p => Object.keys(p.sc || {}).length, n: 14 });
+ACH.push({ id: 'sc1', name: '島の目撃者', desc: 'コースの見せ場を1つ見る', f: p => Object.keys(p.sc || {}).length, n: 1 }, { id: 'sc14', name: '13の絶景', desc: '見せ場のある13コースをすべて見る', f: p => Object.keys(p.sc || {}).filter(c => c !== 'coast').length, n: 13 });

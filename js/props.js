@@ -27,6 +27,7 @@ export function decorate(w) {
   const at = (f, lat) => { const p = m.point(f, lat); return { b: S.at(p.x, p.z), p, M: M4(p.x, p.y, p.z, 0, p.yaw, 0) }; };
   const ctx = { mx, w, tr, S, R, th, id, m, hw, N, sg, block, near, spot, at };
   shortcuts(ctx); if (id !== 'arena') startGate(ctx); else w.lamps = () => { }; if (!['aqua', 'arena'].includes(id)) stand(ctx, 12, 46, -mx); if (!['neon', 'city', 'sky', 'space', 'aqua', 'arena'].includes(id)) stand(ctx, N * .52, N * .52 + 16, (id === 'aurora' ? -1 : 1) * mx); chevrons(ctx); boards(ctx);
+  if (tr.def.gen) for (const [a, b] of tr.def.bridges) { deck(ctx, a, b, 0x8f8d88); piers(ctx, a, b, 15); }
   if (!tr.def.gen) ({ coast, maple, neon, aurora, ...SCENES })[id](ctx); sg.build(w); crowd(ctx);
 }
 function shortcuts({ w, tr, S, sg, hw, m, th }) {

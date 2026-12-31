@@ -103,7 +103,7 @@ export class Path {
 }
 
 /* コースごとの見せ場：[場所, 手前で始まる距離m, 名前, 続く秒数]。2周目に、選手が近づくと始まる */
-export const SCENES = { coast: [.205, 105, 'イルカの群れが橋を跳び越える', 9], maple: [.565, 95, '大鉄橋を蒸気機関車が並んで走る', 13], neon: [.075, 110, '光の編隊が夜空に絵を描く', 17], aurora: [.055, 90, '光のトナカイが並んで駆ける', 13], city: [.05, 110, '巨大旅客機が頭上をかすめる', 9], sky: [.60, 110, '雲海の龍が回廊を舞う', 14], sakura: [.055, 100, '大空のこいのぼりが峠を泳ぐ', 15], frozen: [.045, 80, '大雪崩が横を駆け下りる', 11], volcano: [.055, 100, '大噴火。溶岩の近道が開いた', 16], aqua: [.03, 70, 'クジラが並んで泳ぐ', 15], sunset: [.055, 128, '島ほどの大亀が浮かび上がる', 16], clock: [.065, 95, '大時計の鐘が時を遅くする', 13], space: [.135, 66, '大彗星が頭上を通り過ぎる', 11], dream: [.045, 108, '巨大びっくり箱が飛び出す', 15] };
+export const SCENES = { maple: [.565, 95, '大鉄橋を蒸気機関車が並んで走る', 13], neon: [.075, 110, '光の編隊が夜空に絵を描く', 17], aurora: [.055, 90, '光のトナカイが並んで駆ける', 13], city: [.05, 110, '巨大旅客機が頭上をかすめる', 9], sky: [.60, 110, '雲海の龍が回廊を舞う', 14], sakura: [.055, 100, '大空のこいのぼりが峠を泳ぐ', 15], frozen: [.045, 80, '大雪崩が横を駆け下りる', 11], volcano: [.055, 100, '大噴火。溶岩の近道が開いた', 16], aqua: [.03, 70, 'クジラが並んで泳ぐ', 15], sunset: [.055, 128, '島ほどの大亀が浮かび上がる', 16], clock: [.065, 95, '大時計の鐘が時を遅くする', 13], space: [.135, 66, '大彗星が頭上を通り過ぎる', 11], dream: [.045, 108, '巨大びっくり箱が飛び出す', 15] };
 /* 左右反転したコース定義 */
 export const mirrorDef = d => ({ ...d, _t: null, mirror: true, pts: d.pts.map(p => [-p[0], p[1], p[2]]), walls: d.walls.map(([a, b, s, t]) => [a, b, -s, t]), pads: d.pads.map(([a, l]) => [a, -l]), ramps: d.ramps.map(([a, l, ...r]) => [a, -l, ...r]), drafts: d.drafts.map(([a, l]) => [a, -l]), haz: d.haz.map(h => ({ ...h, s: -(h.s || 1) })), natural: n => { const f = d.natural(n); return (x, z) => f(-x, z); } });
 /* 逆走：進む向きを反対にする。位置は 1-f、左右は反転 */
@@ -119,6 +119,10 @@ export class Track {
     this.def = def; this.noise = makeNoise(def.seed);
     const m = this.main = new Path(def.pts, def.hw, true); this.N = m.N; this.L = m.L;
     const N = m.N;
+    { // 立体交差で上を通る道は必ず橋にする（盛り土と路肩が下の道をふさがないように）
+      const up = new Uint8Array(N); let any = 0; for (let i = 0; i < N; i += 2) for (let j = 0; j < N; j += 2) { if (m.y[i] - m.y[j] < 4.5) continue; const e = Math.abs(i - j); if (Math.min(e, N - e) < 40) continue; if ((m.x[i] - m.x[j]) ** 2 + (m.z[i] - m.z[j]) ** 2 < (def.hw * 2 + 5) ** 2) up[i] = up[(i + 1) % N] = 1; }
+      const has = i => def.bridges.some(([a, b]) => mod(i / N - a, 1) <= mod(b - a, 1)), add = []; for (let i = 0; i < N; i++) if (up[i] && !has(i)) { any = 1; let j = i; while (j < N - 1 && up[j + 1]) j++; add.push([Math.max(0, i / N - .006), Math.min(.999, j / N + .006)]); i = j; } if (any) def = this.def = { ...def, bridges: [...def.bridges, ...add] };
+    }
     this.flag = new Uint8Array(N);                      // 1=橋 2=洞門 4=氷
     this.wallR = new Array(N).fill(null); this.wallL = new Array(N).fill(null);
     const each = (a, b, f) => { let i0 = Math.round(a * N), i1 = Math.round(b * N); if (i1 < i0) i1 += N; for (let i = i0; i <= i1; i++) f(mod(i, N)); };
@@ -132,20 +136,42 @@ export class Track {
     if (def.autoWall) for (let i = 0; i < N; i++) if (this.flag[i] & 2) this.wallL[i] = this.wallR[i] = def.autoWall; this.windOn = false; this.windAt = { a: 0, s: 0 }; this.cuts = [...(def.cuts || []), ...(def.scuts || [])].map(c => {
       const A = m.point(c.from * N, 0), B = m.point(c.to * N, 0);
       const D = Math.hypot(B.x - A.x, B.z - A.z) * .8, q = [], Q = 7; for (let i = 0; i <= Q; i++) { const t = i / Q, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 1 - h0, h3 = t3 - t2; q.push([h0 * A.x + h1 * D * Math.sin(A.yaw) + h2 * B.x + h3 * D * Math.sin(B.yaw), h0 * A.z + h1 * D * Math.cos(A.yaw) + h2 * B.z + h3 * D * Math.cos(B.yaw), lerp(A.y, B.y, t) - .02]); }
-      const p = new Path(q, c.hw + .9, false); p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.branch = !!c.branch; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
+      const p = new Path(q, c.hw + .9, false);
+      { // 本道との継ぎ目で段差ができないよう、入口と出口の高さを本道に合わせる
+        const o = {}, O = Float32Array.from(p.y); for (const d of [1, -1]) { let i = d > 0 ? 0 : p.M - 1, n = 0, df = 0; for (; n < p.M * .4; n++, i += d) { m.locate(p.x[i], p.z[i], (d > 0 ? c.from : c.to) * N + n * d, 24, o); if (Math.abs(o.lat) > def.hw + c.hw + 1.4) break; p.y[i] = m.get(m.y, o.i) - m.get(m.bank, o.i) * clamp(o.lat, -def.hw, def.hw) - .02; df = p.y[i] - O[i]; } for (let k = 1; k <= 16 && n < p.M / 2; k++, n++, i += d) p.y[i] = O[i] + df * (1 - smooth(0, 1, k / 17)); }
+        p.blur(p.y, 2); for (let i = 0; i < p.M; i++) { const a = Math.max(0, i - 1), b = Math.min(p.M - 1, i + 1); p.slope[i] = (p.y[b] - p.y[a]) / (Math.hypot(p.x[b] - p.x[a], p.z[b] - p.z[a]) || 1); }
+      } p.pad = .34; p.wall = !!c.wall; p.storm = !!c.storm; p.branch = !!c.branch; p.w = c.hw + .9; p.from = c.from * N; p.to = c.to * N;
       each(c.from - .012, c.from + .03, i => { this.wallL[i] = this.wallR[i] = null; }); each(c.to - .03, c.to + .012, i => { this.wallL[i] = this.wallR[i] = null; });
       return p;
     });
+    for (const c of this.cuts) { // 近道が本道をまたぐ所は橋にする
+      const f = new Uint8Array(c.M); for (let i = 0; i < c.M; i++) for (let j = 0; j < N; j++) if (c.y[i] - m.y[j] > 4.5 && (c.x[i] - m.x[j]) ** 2 + (c.z[i] - m.z[j]) ** 2 < (def.hw + c.w + 7) ** 2) { f[i] = 1; break; }
+      { const o = {}, far = i => { m.locate(c.x[i], c.z[i], c.from + (c.to - c.from) * i / (c.M - 1), 60, o); return Math.abs(o.lat) > def.hw + c.w + .5; }; let a = 7, b = c.M - 8; while (a < c.M / 2 && !far(a)) a++; while (b > c.M / 2 && !far(b)) b--; c.wa = a; c.wb = b; } // 壁は本道から離れきった所だけに立てる
+      const any = f.some(v => v), nt = def.natural(this.noise); c.br = f.map((v, i) => { for (let q = -4; q <= 4; q++) if (f[i + q]) return 1; return any && i > 5 && i < c.M - 6 && c.y[i] > nt(c.x[i], c.z[i]) + 4 ? 1 : 0; });
+    }
     this.ramps = def.ramps.map(([at, lat, w, len, h, osc]) => ({ i: at * N, lat, w, len: len / m.ds, h, h0: h, osc }));
     { const r = this.ramps.find(r => r.osc == null); if (r) { r.wind = 1; const p = m.point(r.i, r.lat); r.yaw = p.yaw; const q = m.point(r.i + r.len + 36 / m.ds, r.lat); this.sky = { x: q.x, y: q.y + 8.4, z: q.z, i: r.i + r.len + 36 / m.ds, lat: r.lat, yaw: q.yaw }; } }
     for (const c of this.cuts) if (c.storm) { const a = c.point(6, 0), b = c.point(c.M - 7, 0); c.yaw = Math.atan2(b.x - a.x, b.z - a.z); }
     this.pads = def.pads.map(([at, lat]) => ({ i: at * N, lat, w: 2.6, len: 7 / m.ds }));
     this.orbs = [];
     for (const at of def.orbs) { const n = 5, hw = def.hw; for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * (hw * 1.55 / (n - 1)); const p = m.point(at * N, lat); this.orbs.push({ x: p.x, y: p.y + 1.25, z: p.z, i: at * N, lat, t: 0 }); } }
-    this.buildTerrain(); this.buildLine();
+    { // 頭上の限界。屋根や上の道の手前から、なめらかに低くなる
+      const C = this.ceil = new Float32Array(N).fill(99); for (let i = 0; i < N; i++) { if (this.flag[i] & 2) C[i] = 4.2; for (const [p, w] of [[m, def.hw], ...this.cuts.map(c => [c, c.w])]) for (let j = 0; j < p.M; j++) { const h = p.y[j] - m.y[i]; if (h > 4.5 && h < 30 && (p.x[j] - m.x[i]) ** 2 + (p.z[j] - m.z[i]) ** 2 < (w + def.hw + 1) ** 2) C[i] = Math.min(C[i], h - 4.4); } }
+      for (let q = 0; q < 2; q++) for (let i = N - 1; i >= 0; i--) C[i] = Math.min(C[i], C[(i + 1) % N] + .5 * m.ds); for (let q = 0; q < 2; q++) for (let i = 0; i < N; i++) C[i] = Math.min(C[i], C[mod(i - 1, N)] + .5 * m.ds);
+    }
+    this.sea = (def.look || def.id) === 'aqua'; if (this.sea) { this.sky = null; this.ceil.fill(3.6); } if (this.sky) this.sky.y = Math.min(this.sky.y, m.get(m.y, this.sky.i) + this.ceil[Math.floor(this.sky.i) % N] + .6); this.foot(); this.buildTerrain(); this.buildLine();
     this.drafts = def.drafts.map(([at, lat]) => ({ i: at * N, lat, w: 3.2 })); this.haz = this.makeHaz(def); this.makeWind(); this.makeCoins();
     this.colliders = new Map();
     this._o = {}; this._c = {};
+  }
+  /* 走れる場所の足あと。置き物や壁が道にはみ出さないかを、ここで確かめる */
+  foot() {
+    const H = this.fg = new Map(), put = (p, c) => { for (let i = 0; i < p.M; i++) { const k = Math.floor(p.x[i] / 14) * 8192 + Math.floor(p.z[i] / 14); let a = H.get(k); if (!a) H.set(k, a = []); a.push(c, i); } };
+    put(this.main, -1); this.cuts.forEach((c, q) => put(c, q));
+  }
+  /* (x,z) が、高さ y の近く(上下 dy)を通る道の中なら、その道の高さを返す。r は余白。own は自分の道（番号と位置）で、近い所は数えない */
+  over(x, z, r = 0, y = null, dy = 6, own = null, oi = 0) {
+    const cx = Math.floor(x / 14), cz = Math.floor(z / 14); let best = null; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const L = this.fg.get((cx + a) * 8192 + cz + b); if (!L) continue; for (let q = 0; q < L.length; q += 2) { const c = L[q], i = L[q + 1], p = c < 0 ? this.main : this.cuts[c]; if (own === c && (c >= 0 || Math.abs(this.delta(oi, i)) < 40)) continue; const dx = x - p.x[i], dz = z - p.z[i]; if (Math.abs(dx * p.tx[i] + dz * p.tz[i]) > p.ds * .5 + .5) continue; const l = dx * p.nx[i] + dz * p.nz[i], w = c < 0 ? this.def.hw : p.w - .4; if (Math.abs(l) > w + r) continue; const h = p.y[i] - p.bank[i] * l; if (y != null && (h > y + dy || h < y - dy)) continue; if (best == null || h < best) best = h; } } return best;
   }
   makeHaz(def) {
     const N = this.N, L = []; for (const h of def.haz) {
@@ -171,7 +197,7 @@ export class Track {
   makeCoins() { // 風車コイン：走行ライン沿いと、上昇気流の先の空中
     const N = this.N, m = this.main, C = this.coins = [], hw = this.def.hw, busy = [...this.orbs.map(o => [o.i, 9]), ...this.pads.map(p => [p.i, 9]), ...this.ramps.map(r => [r.i, 14]), ...this.drafts.map(d => [d.i + 34, 46]), ...this.haz.filter(h => h.i0 == null || h.type === 'wave').map(h => [h.i ?? h.i0 + 11, 16])]; let q = 0;
     for (let i = 26; i < N - 30; i += 12) { if (busy.some(([b, r]) => Math.abs(this.delta(b, i + 6)) < r + 6)) continue; if (q++ % 3 === 2) { i += 20; continue; } const base = [0, .45, -.45, .2, -.6][q % 5] * hw; for (let k = 0; k < 5; k++) { const f = i + k * 3, lat = clamp(this.line[mod(f, N)] * .7 + base * .8, -hw + 1.4, hw - 1.4), p = m.point(f, lat); C.push({ x: p.x, y: p.y + .85, z: p.z, i: mod(f, N) }); } i += 26; }
-    for (const d of this.drafts) { const y0 = m.get(m.y, d.i); for (let k = 0; k < 7; k++) { const t = .7 + k * .36, f = d.i + 41 * t / m.ds, p = m.point(f, d.lat * .5 + Math.sin(k * .9) * 2.4 * this.mx); const h = 10.5 * t - 3.5 * t * t, y = t < 2.1 ? h : 10.5 * 2.1 - 3.5 * 4.41 - 4.2 * (t - 2.1); C.push({ x: p.x, y: Math.max(p.y + 1, y0 + y + .9), z: p.z, i: mod(f, N), air: true }); } }
+    for (const d of this.drafts) { const y0 = m.get(m.y, d.i); for (let k = 0; k < 7; k++) { const t = .7 + k * .36, f = d.i + 41 * t / m.ds, p = m.point(f, d.lat * .5 + Math.sin(k * .9) * 2.4 * this.mx); if (this.sea) { C.push({ x: p.x, y: p.y + .85, z: p.z, i: mod(f, N) }); continue; } const h = 10.5 * t - 3.5 * t * t, y = t < 2.1 ? h : 10.5 * 2.1 - 3.5 * 4.41 - 4.2 * (t - 2.1); C.push({ x: p.x, y: Math.max(p.y + 1, y0 + y + .9), z: p.z, i: mod(f, N), air: true }); } }
   }
   buildTerrain() {
     const G = GRID + 1, m = this.main, nat = this.def.natural(this.noise);
@@ -188,7 +214,7 @@ export class Track {
       }
     };
     for (let i = 0; i < m.M; i++) if (!(this.flag[i] & 1)) stamp(m, i);
-    for (const c of this.cuts) for (let i = 0; i < c.M; i++) stamp(c, i);
+    for (const c of this.cuts) for (let i = 0; i < c.M; i++) if (!c.br[i]) stamp(c, i);
     const h = this.h = new Float32Array(G * G), rd = this.roadDist = md;
     for (let gz = 0; gz < G; gz++) for (let gx = 0; gx < G; gx++) {
       const g = gz * G + gx, x = ox + gx * CELL, z = oz + gz * CELL; let n = nat(x, z);
@@ -204,6 +230,9 @@ export class Track {
         const d = Math.max(0, Math.hypot(ox + gx * CELL - m.x[i], oz + gz * CELL - m.z[i]) - m.hw[i] - 4), g = gz * G + gx; h[g] = Math.min(h[g], m.y[i] - 1.1 + d * .9 + (d > 0 ? d * d * .03 : 0));
       }
     }
+    // 仕上げ：どの道でも、地面が路面より上に顔を出さないようにする
+    const low = (x, z, y) => { const i = Math.floor((x - ox) / CELL), j = Math.floor((z - oz) / CELL); if (i < 0 || j < 0 || i > G - 2 || j > G - 2) return; const g = j * G + i; for (const q of [g, g + 1, g + G, g + G + 1]) if (h[q] > y) h[q] = y; };
+    for (const p of [m, ...this.cuts]) for (let i = 0; i < p.M; i++) for (let l = -1; l <= 1.01; l += .125) { const a = l * (p.hw[i] + .3); low(p.x[i] + p.nx[i] * a, p.z[i] + p.nz[i] * a, p.y[i] - p.bank[i] * a - .18); }
   }
   terrain(x, z) {
     const G = this.G, fx = clamp((x - this.ox) / CELL, 0, G - 1.001), fz = clamp((z - this.oz) / CELL, 0, G - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, g = j * G + i, h = this.h;
@@ -226,7 +255,7 @@ export class Track {
     m.locate(x, z, k.i, 24, o); let mi = o.i, lat = o.lat; const hw = this.def.hw, al = Math.abs(lat), i = Math.floor(mi) % N;
     const was = out.cut; out.cut = null; out.wall = 0;
     if (al > hw - .2 && (!(this.flag[i] & 1) || al > hw + 1.2)) for (const c of this.cuts) {
-      if (c.storm && was !== c && !this.gateOpen(c)) continue; c.locate(x, z, null, 0, this._c); const ex = c.wall ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
+      if (c.storm && was !== c && !this.gateOpen(c)) continue; if (was !== c && (this.delta(c.from, mi) < -30 || this.delta(mi, c.to) < -30)) continue; /* 立体交差で、上の近道へ飛び移らない */ c.locate(x, z, null, 0, this._c); const ex = c.wall && this._c.i > c.wa && this._c.i < c.wb ? 2.2 : .3; if (Math.abs(this._c.lat) <= c.w + ex && this._c.dist < c.w + ex + 1.3) { onCut = c; cutF = this._c.i; break; }
     }
     if (onCut && (al > hw)) {
       const t = cutF / (onCut.M - 1); out.cut = onCut; out.cutI = cutF; out.prog = lerp(onCut.from, onCut.to, t); out.surf = onCut.branch ? 'road' : 'dirt';
@@ -241,5 +270,5 @@ export class Track {
     return out;
   }
   delta(a, b) { let d = b - a; const N = this.N; if (d > N / 2) d -= N; if (d < -N / 2) d += N; return d; }
-  addCollider(x, z, r) { const k = Math.floor(x / 12) + ',' + Math.floor(z / 12); let a = this.colliders.get(k); if (!a) this.colliders.set(k, a = []); a.push({ x, z, r }); }
+  addCollider(x, z, r) { if (this.over(x, z, -.2) != null) return; const k = Math.floor(x / 12) + ',' + Math.floor(z / 12); let a = this.colliders.get(k); if (!a) this.colliders.set(k, a = []); a.push({ x, z, r }); }
 }

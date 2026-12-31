@@ -44,6 +44,8 @@ export class Race {
     if (mode === 'time') { this.player.item = 'triple'; this.player.itemN = 3; }
     this.rank();
   }
+  /* 海の中：空へは飛ばず、泡のカプセルに入って海流に乗る */
+  bubble(k) { k.bub = 2.8; this.addBoost(k, 2.6, 1); this.gain(k, 10, 'sky'); this.ev('bubble', k); }
   /* 見せ場：近づいた選手がいたら1レースに1度だけ始める */
   scene(dt) {
     const c = this.scn, T = this.track; if (c.t >= c.dur) return;
@@ -129,21 +131,21 @@ export class Race {
     const gy = sf.y;
     if (k.grounded) {
       const rate = (gy - (k.gy ?? gy)) / dt;
-      if (gy < k.y - .35 && k.gRate > 1.2) { k.grounded = false; k.vy = clamp(k.gRate, 0, 13); k.air = 0; k.hopping = false; k.trick = 0; k.y += k.vy * dt; if (k.vy > 3) this.ev('jump', k); const wr = tr.ramps.find(r => r.lit && Math.abs(tr.delta(r.i + r.len, k.i)) < 5 && Math.abs(k.lat - r.lat) < r.w + 1); if (wr && k.v > 18) { k.glide = 1; k.vy = 11.5; k.drift = 0; k.sky = 0; this.gain(k, 12, 'sky'); this.ev('windjump', k); } }
+      if (gy < k.y - .35 && k.gRate > 1.2) { k.grounded = false; k.vy = clamp(k.gRate, 0, 13); k.air = 0; k.hopping = false; k.trick = 0; k.y += k.vy * dt; if (k.vy > 3) this.ev('jump', k); const wr = tr.ramps.find(r => r.lit && Math.abs(tr.delta(r.i + r.len, k.i)) < 5 && Math.abs(k.lat - r.lat) < r.w + 1); if (wr && tr.sea) this.bubble(k); else if (wr && k.v > 18) { k.glide = 1; k.vy = 11.5; k.drift = 0; k.sky = 0; this.gain(k, 12, 'sky'); this.ev('windjump', k); } }
       else if (gy < k.y - .9) { k.grounded = false; k.vy = 0; k.air = 0; k.hopping = false; }
       else { k.y = gy; k.gRate = lerp(k.gRate || 0, clamp(rate, -14, 14), .5); }
     } else {
-      k.air += dt; if (k.glide) { const dive = I.drift && !k.auto; k.vy = Math.max(k.vy - (dive ? 34 : k.wing ? 6 : 7 - k.gl * .35) * tr.grav * dt, dive ? -17 : k.wing ? -3.3 : -4.2 + k.gl * .22); } else k.vy -= G * tr.grav * dt * (k.hopping ? 1.15 : .82); k.y += k.vy * dt;
+      k.air += dt; if (k.glide) { const dive = I.drift && !k.auto; k.vy = Math.max(k.vy - (dive ? 34 : k.wing ? 6 : 7 - k.gl * .35) * tr.grav * dt, dive ? -17 : k.wing ? -3.3 : -4.2 + k.gl * .22); } else k.vy -= G * tr.grav * dt * (k.hopping ? 1.15 : .82); k.y += k.vy * dt; /* 屋根のある区間では、天井より上へ出ない */ const lid = sf.cut ? 99 : tr.ceil[Math.floor(k.i) % tr.N]; if (lid < 50) { const top = Math.max(gy, tr.main.get(tr.main.y, k.i)) + lid; if (k.y > top) { k.y = Math.max(top, k.y - 44 * dt); if (k.vy > 0) k.vy = 0; } }
       if (k.y <= gy) { const hard = -k.vy; k.y = gy; k.vy = 0; k.grounded = true; k.gRate = 0; if (k.trick && !spun) { this.addBoost(k, .95); this.gain(k, 9, 'trick'); } if (hard > 6 || k.trick || k.glide) this.ev('land', k, { hard: k.glide ? 7 : hard }); if (k.glide && !spun) this.addBoost(k, .5, .8); k.glide = 0; k.trick = 0; k.hopping = false; k.air = 0; }
     }
     k.gy = gy; k.surf = sf.surf; k.lat = sf.mainLat;
     // 上昇気流
-    if (!k.glide && !spun && !sf.cut && k.y - gy < 3) for (const u of this.drafts) { const d = tr.delta(u.i, k.i); if (d >= 0 && d < 4 && Math.abs(k.lat - u.lat) < u.w + .4 && k.v > 14) { k.glide = 1; k.vy = u.tor ? 15.5 : 10.5; k.grounded = false; k.hopping = false; k.air = 0; k.trick = 0; k.drift = 0; k.charge = 0; k.level = 0; k.y += .1; this.ev('glide', k, { tor: u.tor }); } }
+    if (!k.glide && !spun && !sf.cut && k.y - gy < 3) for (const u of this.drafts) { const d = tr.delta(u.i, k.i); if (d >= 0 && d < 4 && Math.abs(k.lat - u.lat) < u.w + .4 && k.v > 14) { if (tr.sea) { if (!(k.bub > .4)) this.bubble(k); break; } k.glide = 1; k.vy = u.tor ? 15.5 : 10.5; k.grounded = false; k.hopping = false; k.air = 0; k.trick = 0; k.drift = 0; k.charge = 0; k.level = 0; k.y += .1; this.ev('glide', k, { tor: u.tor }); } }
     if (k.glide && tr.sky && wd.on && !k.sky && Math.abs(tr.delta(tr.sky.i, k.i)) < 2.4 && Math.abs(k.lat - tr.sky.lat) < 4.4 && Math.abs(k.y + 1 - tr.sky.y) < 4) { k.sky = 1; k.stat.ring++; this.gain(k, 28, 'ring'); this.addBoost(k, 1.1, 1.05); this.ev('ring', k, { g: { ...tr.sky, big: 1 } }); }
     // 風のリング
     if (k.ringT > 0) k.ringT -= dt; else if (wd.on && !sf.cut) for (const g of tr.rings) if (Math.abs(tr.delta(g.i, k.i)) < 1.6 && Math.abs(k.lat - g.lat) < 2.3 && k.y - gy < 3.4) { k.ringT = 1.5; k.stat.ring++; this.gain(k, 12, 'ring'); this.addBoost(k, .45, .7); this.ev('ring', k, { g }); }
     if (sf.cut) k.cutP = Math.max(k.cutP || 0, sf.cutI / (sf.cut.M - 1)); else if (k.cutP) { if (k.cutP > .8) { this.gain(k, 15, 'cut'); k.stat.cut = (k.stat.cut || 0) + 1; } k.cutP = 0; }
-    if (k.glide) k.stat.glide += dt; k.stat.dist += av * dt; if (k.v > k.stat.top) k.stat.top = k.v; if (k.ovT > 0) k.ovT -= dt;
+    if (k.bub > 0) k.bub -= dt; if (k.glide) k.stat.glide += dt; k.stat.dist += av * dt; if (k.v > k.stat.top) k.stat.top = k.v; if (k.ovT > 0) k.ovT -= dt;
     // 加速板
     if (k.grounded && !sf.cut) for (const p of tr.pads) { const d = tr.delta(p.i, k.i); if (d > 0 && d < p.len && Math.abs(k.lat - p.lat) < p.w + .5) { if (k.boost < .9) this.addBoost(k, 1.15, 1.05); } }
     if (sf.cut && k.grounded) { const q = sf.cutI / (sf.cut.M - 1); if (q > sf.cut.pad && q < sf.cut.pad + .07 && Math.abs(sf.lat) < 2.6 && k.boost < .9) this.addBoost(k, 1.15, 1.05); }
@@ -172,7 +174,7 @@ export class Race {
     const e = lat > hw ? lat - hw : lat < -hw ? lat + hw : 0; return clamp(st - clamp(e * .16, -.85, .85), -1, 1);
   }
   walls(k, dt) {
-    const tr = this.track, sf = k.sf; if (sf.cut) { const c = sf.cut, L = c.w - .7, o = Math.abs(sf.lat) - L; if (c.wall && o > 0 && sf.cutI > 7 && sf.cutI < c.M - 8) { const s = Math.sign(sf.lat), nx = c.get(c.nx, sf.cutI) * s, nz = c.get(c.nz, sf.cutI) * s; k.x -= nx * o; k.z -= nz * o; sf.lat = s * L; const into = Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz; if (into > 0) { if (into * k.v > 4) { this.ev('wall', k, { p: into * k.v, s }); k.v *= 1 - .4 * into; } else if (Math.random() < .25) this.ev('scrape', k, { s }); const d = wrapPi(Math.atan2(c.get(c.tx, sf.cutI), c.get(c.tz, sf.cutI)) - k.yaw); if (Math.abs(d) < 1.75) k.yaw += d * Math.min(1, dt * 7); } } return; } const i = Math.floor(k.i) % tr.N, s = Math.sign(sf.mainLat), w = s > 0 ? tr.wallR[i] : tr.wallL[i]; if (!w) return;
+    const tr = this.track, sf = k.sf; if (sf.cut) { const c = sf.cut, L = c.w - .7, o = Math.abs(sf.lat) - L; if (c.wall && o > 0 && sf.cutI > c.wa && sf.cutI < c.wb) { const s = Math.sign(sf.lat), nx = c.get(c.nx, sf.cutI) * s, nz = c.get(c.nz, sf.cutI) * s; k.x -= nx * o; k.z -= nz * o; sf.lat = s * L; const into = Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz; if (into > 0) { if (into * k.v > 4) { this.ev('wall', k, { p: into * k.v, s }); k.v *= 1 - .4 * into; } else if (Math.random() < .25) this.ev('scrape', k, { s }); const d = wrapPi(Math.atan2(c.get(c.tx, sf.cutI), c.get(c.tz, sf.cutI)) - k.yaw); if (Math.abs(d) < 1.75) k.yaw += d * Math.min(1, dt * 7); } } return; } const i = Math.floor(k.i) % tr.N, s = Math.sign(sf.mainLat), w = s > 0 ? tr.wallR[i] : tr.wallL[i]; if (!w) return;
     const lim = tr.def.hw + (k.glide && k.y > sf.y + 2.5 && !(tr.flag[i] & 1) ? (tr.def.id === 'neon' ? 1.5 : 7) : -.35), over = Math.abs(sf.mainLat) - lim; if (over <= 0 || over > 5) return;
     const m = tr.main, nx = m.get(m.nx, k.i) * s, nz = m.get(m.nz, k.i) * s; k.x -= nx * over; k.z -= nz * over; sf.mainLat = sf.lat = s * lim; sf.y = m.get(m.y, k.i) - m.get(m.bank, k.i) * s * lim; for (const r of tr.ramps) { const d = tr.delta(r.i, k.i); if (d >= 0 && d <= r.len && Math.abs(sf.lat - r.lat) <= r.w) sf.y += r.h * (d / r.len) ** 1.25; }
     const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), into = (fx * nx + fz * nz) * Math.sign(k.v || 1);
@@ -247,7 +249,7 @@ export class Race {
     const n = this.karts.length, r = n > 1 ? (k.place - 1) / (n - 1) : .5, F = { oil: 28, shield: 18, ball: 18, boost: 12, slowf: 17, mirror: 13, decoy: 12, magnet: 9 }, M = { boost: 24, ball: 18, homing: 24, triple: 12, shield: 9, oil: 9, storm: 4, tornado: 10, tail: 11, magnet: 11, decoy: 7, mirror: 8, gust: 9, steal: 7, spring: 7 }, B = { tail: 13, spring: 10, ghost: 14, steal: 9, tornado: 7, triple: 32, rocket: 24, storm: 13, homing: 12, boost: 19 }; if (n > 3 && this.clock > 22 && r > .4 && !this.shots.some(s => s.type === 'twister')) { M.twister = 6; B.twister = 11; }
     const W = {}, add = (o, f) => { if (f > 0) for (const q in o) W[q] = (W[q] || 0) + o[q] * f; }; add(F, 1 - sat(r / .4)); add(M, 1 - Math.abs(r - .45) / .5); add(B, sat((r - .5) / .5));
     if (this.mode === 'free') return R.pick(['boost', 'triple', 'rocket', 'shield']); if (this.shots.some(s => s.type === 'cloud') || this.clock < 14) { delete W.storm; if (this.clock < 14) delete W.rocket; }
-    if (this.rule === 'arena') return R.pick(['ball', 'homing', 'oil', 'shield', 'boost', 'tornado', 'mirror', 'decoy', 'ghost', 'gust', 'slowf', 'spring']); if (this.clock - this.strongT < 7) { delete W.storm; delete W.rocket; delete W.twister; } if (n < 2) { delete W.steal; delete W.homing; }
+    if (this.rule === 'arena') return R.pick(['ball', 'homing', 'oil', 'shield', 'boost', 'tornado', 'mirror', 'decoy', 'ghost', 'gust', 'slowf', 'spring']); if (this.track.sea) delete W.spring; if (this.clock - this.strongT < 7) { delete W.storm; delete W.rocket; delete W.twister; } if (n < 2) { delete W.steal; delete W.homing; }
     let s = 0; for (const q in W) s += W[q]; let x = R() * s; for (const q in W) { x -= W[q]; if (x <= 0) { if (q === 'storm' || q === 'rocket' || q === 'twister') this.strongT = this.clock; return q; } } return 'boost';
   }
   use(k, dir = 0) {
@@ -261,13 +263,13 @@ export class Race {
     else if (it === 'shield') k.shield = 8; else if (it === 'tail') k.tailw = 6; else if (it === 'magnet') k.magnet = 6; else if (it === 'ghost') k.ghost = 5; else if (it === 'mirror') k.mirror = 7; else if (it === 'decoy') { k.decoy = 2; k.decoyT = 12; }
     else if (it === 'tornado' || it === 'slowf') { const D = it === 'tornado' ? 26 : -4, x = k.x + fx * D, z = k.z + fz * D, q = { i: k.i }, o = {}; this.track.surface(x, z, q, o); this.zones.push({ type: it, x, z, y: o.y, i: q.i, lat: clamp(o.mainLat ?? 0, -6, 6), own: k, t: 0, life: it === 'tornado' ? 7 : 8, r: it === 'tornado' ? 2.6 : 7, ph: R() * 6 }); this.ev('zone', k, { it, x, y: o.y, z }); }
     else if (it === 'gust') { for (const o of this.karts) if (o !== k && !o.out && o.rescue <= 0 && o.rocket <= 0 && o.ghost <= 0) { const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz), f = (dx * fx + dz * fz) / (d || 1); if (d > 24 || (f < .35 && d > 9) || Math.abs(o.y - k.y) > 5) continue; if (o.shield > 0) { o.shield = 0; this.ev('block', o); continue; } const s = Math.sign(-dx * fz + dz * fx) || 1; o.kx += (-fz * s * 15 + fx * 4); o.kz += (fx * s * 15 + fz * 4); o.v *= .72; o.drift = 0; this.ev('blown', o, { own: k }); } this.ev('gust', k); }
-    else if (it === 'spring') { k.vy = 13.5; k.y += .1; k.grounded = false; k.hopping = false; k.glide = 1; k.air = 0; k.trick = 0; k.drift = 0; k.v = Math.max(k.v, k.vmax * .9); this.ev('glide', k, { spring: 1 }); }
+    else if (it === 'spring' && this.track.sea) this.bubble(k); else if (it === 'spring') { k.vy = 13.5; k.y += .1; k.grounded = false; k.hopping = false; k.glide = 1; k.air = 0; k.trick = 0; k.drift = 0; k.v = Math.max(k.v, k.vmax * .9); this.ev('glide', k, { spring: 1 }); }
     else if (it === 'steal') { const o = this.karts.filter(o => o !== k && !o.out && !o.finished && o.item && o.roul <= 0 && o.total > k.total && (o.total - k.total) * this.track.main.ds < 160).sort((a, b) => a.total - b.total)[0]; if (o) { k.item = o.item; k.itemN = o.item === 'triple' ? o.itemN : 1; o.item = null; o.hold = null; o.itemN = 0; this.ev('steal', k, { o }); } else { this.addBoost(k, .9, .9); this.ev('stealmiss', k); } }
     else if (it === 'storm') { for (const o of this.karts) if (o !== k && o.total > k.total && !o.finished) { if (o.shield > 0) { o.shield = 0; this.ev('block', o); } else if (o.rocket <= 0) { o.slow = lerp(2.4, 4.2, 1 - (o.place - 1) / this.karts.length); o.v *= .5; if (o.item !== 'triple') { o.item = null; o.hold = null; o.itemN = 0; } this.ev('zap', o); } } this.ev('storm', k); }
     else if (it === 'rocket') { k.rocket = 4.6 + (k.place > this.karts.length * .7 ? 1.2 : 0); k.wasAuto = k.auto; k.drift = 0; this.ev('rocket', k); }
   }
   hit(k, by, own) {
-    if (k.out || k.ghost > 0 || own && own !== k && own.team != null && own.team === k.team) return false; if (k.inv > 0 || k.rocket > 0 || k.rescue > 0 || k.finished) return false; if (k.shield > 0) { k.shield = 0; k.inv = .6; this.ev('block', k); return true; }
+    if (k.out || k.ghost > 0 || own && own !== k && own.team != null && own.team === k.team) return false; if (k.inv > 0 || k.bub > 0 || k.rocket > 0 || k.rescue > 0 || k.finished) return false; if (k.shield > 0) { k.shield = 0; k.inv = .6; this.ev('block', k); return true; }
     const lose = Math.min(3, k.coins); if (lose) { k.coins -= lose; this.ev('coinlose', k, { n: lose }); } if (k.hold) { k.hold = null; k.item = null; } k.glide = 0; k.hitT = this.clock; k.stat.hits++; if (own && own !== k) { own.stat.atk = (own.stat.atk || 0) + 1; own.score += this.rule === 'arena' ? 1 : 0; } if (this.rule === 'arena' && this.state === 'go') { k.life--; this.ev('life', k); if (k.life <= 0) this.drop(k); } k.tempest = 0; k.combo = 0; k.spin = by === 'oil' ? 1 : 1.25; k.inv = 2.6; k.v *= by === 'oil' ? .4 : .18; k.boost = 0; k.drift = 0; k.charge = 0; k.level = 0; if (by !== 'oil') { k.vy = by === 'twister' ? 11 : 7; k.grounded = false; k.hopping = true; } this.ev('hit', k, { by, own }); return true;
   }
   pickCoins(dt) {

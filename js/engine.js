@@ -40,10 +40,11 @@ export const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx,
 const cache = new Map(); const memo = (k, f) => { let g = cache.get(k); if (!g) cache.set(k, g = f()); return g; };
 export const DET = { f: 1 }; const dq = (n, m = 6) => Math.max(m, Math.round(n * DET.f / 2) * 2);
 export class Builder {
-  constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.i = []; this.w = []; this.base = new THREE.Matrix4(); this.stack = []; }
-  push(m) { this.stack.push(this.base.clone()); this.base.multiply(m); return this; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.a = []; this.i = []; this.w = []; this.g = []; this.gi = 0; this.base = new THREE.Matrix4(); this.stack = []; }
+  push(m) { if (!this.stack.length) this.gi++; this.stack.push(this.base.clone()); this.base.multiply(m); return this; }
   pop() { this.base = this.stack.pop(); return this; }
   add(geo, m, o = {}) {
+    if (!this.stack.length) this.gi++; if (this.g.at(-1)?.[1] !== this.gi) this.g.push([this.i.length, this.gi]);
     const P = geo.attributes.position, N = geo.attributes.normal, b = this.p.length / 3; _m.copy(this.base); if (m) _m.multiply(m); _n.getNormalMatrix(_m); const flip = _m.determinant() < 0;
     _c.set(o.color ?? 0xffffff); const { r, g, b: B } = _c, ro = o.rough ?? .6, me = o.metal ?? 0, em = o.emit ?? 0, W = o.wave;
     for (let i = 0; i < P.count; i++) {
