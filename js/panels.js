@@ -17,7 +17,7 @@ export const MODES = [
   ['create', 'コースクリエイター', '道を描いて、部品を置いて、走る', 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3'],
   ['free', 'フリードライブ', '風見鶏を探しながら自由に走る', 'M3 9h11a2.800 2.800 0 1 0-2.800-2.800M3 13h15a2.800 2.800 0 1 1-2.800 2.800M3 17h7']
 ];
-export const MNAME = { gp: 'グランプリ', one: 'シングルレース', two: '2人対戦', time: 'タイムアタック', test: '自作コース', prac: '練習コース', ...Object.fromEntries(MODES.map(m => [m[0], m[1]])) };
+export const MNAME = { gp: 'グランプリ', one: 'シングルレース', two: '2人対戦', net: 'オンライン対戦', time: 'タイムアタック', test: '自作コース', prac: '練習コース', ...Object.fromEntries(MODES.map(m => [m[0], m[1]])) };
 
 export function Panels(A) {
   const { $, show, snd, prog, saveP, sel, save, css } = A, svg = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, el = (h, f) => { const t = document.createElement('template'); t.innerHTML = h.trim(); const e = t.content.firstChild; if (f) e.onclick = f; return e; }, cn = id => COURSES.find(c => c.id === id)?.name || (id === 'arena' ? ARENA.name : id?.[0] === 'g' ? '自動生成' : id?.[0] === 'u' ? '自作コース' : id);
@@ -28,7 +28,7 @@ export function Panels(A) {
 
   const note = (t, m) => sheet(t, [['', B => B.append(el(`<p class="lead">${m}</p>`))]]);
   /* モード一覧 */
-  const TOP = [['gp', 'グランプリ', '4戦の合計点で優勝を争う', 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 20h8M7 5H4c0 3 1 5 3 5M17 5h3c0 3-1 5-3 5'], ['one', 'シングルレース', '好きなコースで1戦だけ', 'M5 21V4M5 4.500h14v9H5M12 4.500v9M5 9h14'], ['time', 'タイムアタック', '1人で走り、ゴーストと競う', 'M12 6.500a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 13.500l3-3M9.500 3h5'], ['two', '2人対戦', '1台の画面を分けて対戦', 'M3 5h18v14H3zM12 5v14']];
+  const TOP = [['gp', 'グランプリ', '4戦の合計点で優勝を争う', 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 20h8M7 5H4c0 3 1 5 3 5M17 5h3c0 3-1 5-3 5'], ['one', 'シングルレース', '好きなコースで1戦だけ', 'M5 21V4M5 4.500h14v9H5M12 4.500v9M5 9h14'], ['time', 'タイムアタック', '1人で走り、ゴーストと競う', 'M12 6.500a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 13.500l3-3M9.500 3h5'], ['net', 'オンライン対戦', '離れた友だちと2〜4人で対戦', 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c-5 5-5 11 0 16M12 4c5 5 5 11 0 16'], ['two', '2人対戦', '1台の画面を分けて対戦', 'M3 5h18v14H3zM12 5v14']];
   function modes() { sheet('レース', [['モード', B => { for (const [id, n, d, i] of [...TOP, ...MODES]) B.append(el(`<button class="li">${svg(i)}<b>${n}</b><span>${d}</span></button>`, () => { snd.sfx('ok'); if (id === 'chal') { chal(); return; } show('sh', false); if (id === 'create') create(); else A.openPick(id); })); }]]); }
   /* キャリア */
   function career() {
