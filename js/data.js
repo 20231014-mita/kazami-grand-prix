@@ -1,14 +1,14 @@
 // キャラクター・マシン・アイテムのデータ
 export const CHARS = [
   { id: 'fox', name: 'アカネ', kind: 'キツネ', type: 'fox', fur: 0xc65a1e, fur2: 0xf3e6d4, ear: 0x2a1a14, suit: 0x17345c, acc: 0xf2c14e, st: [3, 4, 4, 2] },
-  { id: 'tanuki', name: 'ポンタ', kind: 'タヌキ', type: 'tanuki', fur: 0x7a5a3e, fur2: 0xd9c3a0, ear: 0x2b2018, suit: 0x2f6b46, acc: 0xe8e2d0, st: [3, 3, 3, 4] },
+  { id: 'tanuki', name: 'ポンタ', kind: 'タヌキ', type: 'tanuki', fur: 0x7a5a3e, fur2: 0xd9c3a0, ear: 0x2b2018, suit: 0x2f6b46, acc: 0xe8e2d0, st: [3, 4, 4, 4] },
   { id: 'cat', name: 'スミ', kind: 'クロネコ', type: 'cat', fur: 0x1d1d22, fur2: 0x34343c, ear: 0xa8606a, suit: 0xa3182c, acc: 0xf4f4f4, st: [3, 4, 5, 1] },
   { id: 'bear', name: 'ユキマル', kind: 'シロクマ', type: 'bear', fur: 0xeee8dc, fur2: 0xffffff, ear: 0xb9aea0, suit: 0x1f6f9c, acc: 0xff7a2f, st: [5, 1, 2, 5] },
   { id: 'frog', name: 'ケロ', kind: 'カエル', type: 'frog', fur: 0x4e9a35, fur2: 0xe4e8a8, ear: 0x2c5c1f, suit: 0xe0a51d, acc: 0x7a2f8f, st: [2, 5, 4, 1] },
   { id: 'penguin', name: 'ナギ', kind: 'ペンギン', type: 'penguin', fur: 0x20283a, fur2: 0xf6f4ee, ear: 0xf09a26, suit: 0x26a3a0, acc: 0xf3d64e, st: [4, 3, 3, 3] },
   { id: 'rabbit', name: 'ミミ', kind: 'ウサギ', type: 'rabbit', fur: 0xd8cbbd, fur2: 0xffffff, ear: 0xe2a3a3, suit: 0xc8447c, acc: 0xffffff, st: [2, 5, 5, 1] },
   { id: 'panda', name: 'タケゾウ', kind: 'パンダ', type: 'panda', fur: 0xf2efe8, fur2: 0xffffff, ear: 0x1c1b1d, suit: 0x3b7d3a, acc: 0xd9372c, st: [4, 2, 2, 5] },
-  { id: 'shiba', name: 'コムギ', kind: 'シバイヌ', type: 'fox', fur: 0xc98a45, fur2: 0xf7ead6, ear: 0xa56a30, suit: 0x3a3f8f, acc: 0xe4572e, st: [3, 3, 4, 3] },
+  { id: 'shiba', name: 'コムギ', kind: 'シバイヌ', type: 'fox', fur: 0xc98a45, fur2: 0xf7ead6, ear: 0xa56a30, suit: 0x3a3f8f, acc: 0xe4572e, st: [4, 4, 4, 3] },
   { id: 'otter', name: 'ミオ', kind: 'カワウソ', type: 'otter', fur: 0x6b4a35, fur2: 0xcdb79a, ear: 0x4a3224, suit: 0x1c86c7, acc: 0xffd166, st: [3, 4, 3, 2] },
   { id: 'koala', name: 'ネム', kind: 'コアラ', type: 'koala', fur: 0x8d9299, fur2: 0xe9e9ea, ear: 0xd6c4c8, suit: 0x6a4fa3, acc: 0x9be36b, st: [4, 2, 3, 4] },
   { id: 'tiger', name: 'ライゾウ', kind: 'トラ', type: 'tiger', fur: 0xd9821f, fur2: 0xf6ecdc, ear: 0x1f1712, suit: 0x202226, acc: 0xe5b82a, st: [5, 2, 3, 4] }
@@ -22,7 +22,7 @@ export const charById = id => ALL.find(c => c.id === id) || CHARS[0];
 export const VEHICLES = [
   { id: 'tsubame', name: 'ツバメ', desc: '軽くて素直なカート', st: [0, 0, 0, 0] },
   { id: 'hayabusa', name: 'ハヤブサ', desc: '直線で伸びる流線型', st: [1, -1, -1, 0] },
-  { id: 'inoshishi', name: 'イノシシ', desc: '悪路に強いバギー', st: [-1, 0, 0, 1] },
+  { id: 'inoshishi', name: 'イノシシ', desc: '悪路に強いバギー', st: [0, 1, 0, 1] },
   { id: 'kamome', name: 'カモメ', desc: 'よく曲がる旧車', st: [-1, 1, 1, -1] },
   { id: 'raicho', name: 'ライチョウ', desc: '翼つき。滑空がよく伸びる', st: [0, 1, 0, -1], glide: 1, need: { birds: 20 } },
   { id: 'yamaneko', name: 'ヤマネコ', desc: '重くて速いラリーカー', st: [1, 0, -1, 1], need: { stars: 6 } }
@@ -49,10 +49,14 @@ export const ITEMS = {
   decoy: { name: '分身', hint: '左右の分身が、飛んでくる攻撃を2回まで引き受ける' },
   ghost: { name: '透明化', hint: '5秒間、車・罠・攻撃をすり抜ける' },
   mirror: { name: '反射シールド', hint: '飛んできた攻撃を撃った相手へ跳ね返す' },
-  slowf: { name: 'スローフィールド', hint: '後ろに減速する空間を8秒残す' },
+  slowf: { name: 'スローフィールド', hint: '後ろに大きな減速の空間を10秒残す' },
   gust: { name: '突風', hint: '前方と周囲の車を道の外側へ押し流す' },
-  spring: { name: '大跳躍', hint: '高く跳んで滑空する。罠や混戦を飛び越える' },
-  steal: { name: '横取り', hint: '前を走る相手のアイテムを奪う' }
+  spring: { name: '大跳躍', hint: '高く跳んで滑空し、着地で一気に加速する' },
+  steal: { name: '横取り', hint: '前を走る相手のアイテムを奪う' },
+  rope: { name: '連結ロープ', hint: '前の車に引っ張ってもらい、追いついたら飛び出す' },
+  bomb: { name: '風船爆弾', hint: '近くの相手に付ける。体当たりで押し付け合い、8秒で破裂' },
+  wsw: { name: '風向きスイッチ', hint: '風を自分の追い風に変える。風の門も開く' },
+  bell: { name: 'お返しの鈴', hint: '次に当てられたとき、相手のコインを3枚もらう' }
 };
 /* mul=全員の速さ ai=CPUの実力 rb=追いつき補正の強さ err=ミスの頻度 cut=近道を使う割合 just=ドリフトの正確さ */
 export const CLASSES = [
@@ -65,7 +69,7 @@ export const CLASSES = [
 /* CPUの性格。line=走行ラインのばらつき drift=ドリフトを始める早さ err=ミス倍率 atk=攻撃の積極さ def=防御の優先 risk=近道や無理な追い抜き v=直線での粘り */
 export const PERSONA = {
   attack: { name: '攻撃型', line: 1.1, drift: 1, err: 1.1, atk: 1.8, def: .5, risk: 1, v: 0 },
-  guard: { name: '防御型', line: .7, drift: .9, err: .7, atk: .6, def: 2, risk: .5, v: -.002 },
+  guard: { name: '防御型', line: .7, drift: .9, err: .7, atk: .6, def: 2, risk: .5, v: 0 },
   tech: { name: '技術型', line: .5, drift: 1.35, err: .5, atk: .9, def: 1, risk: 1, v: 0 },
   speed: { name: 'スピード型', line: .8, drift: .85, err: 1.2, atk: .7, def: .8, risk: .8, v: .006 },
   dare: { name: '挑戦型', line: 1.3, drift: 1.15, err: 1.5, atk: 1.2, def: .6, risk: 2.2, v: .002 }

@@ -1,7 +1,7 @@
 // 部屋と通信：6桁の番号で集まり、端末どうしを直接つなぐ（WebRTC）。ホストが中心になる形
 import { NET } from './netcfg.js';
 
-export const PROTO = 1, MAXP = 4; const PRE = 'kazamijima-gp-v1-', now = () => performance.now(), rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+export const PROTO = 2, MAXP = 4; const PRE = 'kazamijima-gp-v1-', now = () => performance.now(), rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 const sleep = ms => new Promise(r => setTimeout(r, ms)), pid = (code, e) => PRE + code + (e ? '-' + e : '');
 let lib = null; export function loadLib() { return lib ||= new Promise((ok, no) => { if (window.Peer) { ok(window.Peer); return; } const s = document.createElement('script'); s.src = NET.lib; if (NET.sri) { s.integrity = NET.sri; s.crossOrigin = 'anonymous'; } s.onload = () => window.Peer ? ok(window.Peer) : no(new Error('lib')); s.onerror = () => { lib = null; s.remove(); no(new Error('lib')); }; document.head.append(s); }); }
 let ice = null; export async function iceList() { if (ice && ice.t > Date.now()) return ice.l; const l = NET.stun.map(urls => ({ urls })); if (NET.relay) try { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000), j = await (await fetch(NET.relay, { signal: c.signal })).json(); clearTimeout(t); l.push(...[].concat(j.iceServers || [])); } catch { } ice = { l, t: Date.now() + 36e5 }; return l; }
@@ -9,7 +9,7 @@ export const WHY = { lib: '通信の部品を読み込めませんでした。�
 const fail = c => Object.assign(new Error(c), { code: c });
 /* 相手から届いた文字から、表示を乱す文字を除く */
 export const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, n), int = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0));
-const clean = p => { const s = txt, kit = {}; for (const [k, v] of Object.entries(p?.kit || {}).slice(0, 12)) if (typeof v === 'string' || typeof v === 'number') kit[s(k, 12)] = typeof v === 'string' ? s(v, 20) : v; return { name: s(p?.name, 10).trim() || 'ドライバー', char: s(p?.char, 12), veh: s(p?.veh, 12), paint: s(p?.paint, 16), kit, assist: !!p?.assist, lv: int(p?.lv, 9999), fc: /^\d{12}$/.test(p?.fc) ? p.fc : '' }; };
+const clean = p => { const s = txt, kit = {}; for (const [k, v] of Object.entries(p?.kit || {}).slice(0, 12)) if (typeof v === 'string' || typeof v === 'number') kit[s(k, 12)] = typeof v === 'string' ? s(v, 20) : v; return { name: s(p?.name, 10).trim() || 'ドライバー', char: s(p?.char, 12), veh: s(p?.veh, 12), paint: s(p?.paint, 16), kit, assist: !!p?.assist, lv: int(p?.lv, 9999), fc: /^\d{12}$/.test(p?.fc) ? p.fc : '', em: s(p?.em, 12), po: s(p?.po, 12) }; };
 
 /* 1本の接続。確実に届く通路と、遅れないことを優先する通路の2本を持つ */
 class Link {
@@ -38,13 +38,13 @@ export class Room {
   accept(c) { const l = new Link(c, { msg: (l, m) => this.hostMsg(l, m), bin: (l, d) => { if (l.seat != null) this.on.bin(d, l.seat); }, close: l => this.gone(l) }); c.on('open', () => { l.ready(); setTimeout(() => { if (l.seat == null) l.kill(); }, 8000); }); }
   hostMsg(l, m) {
     if (m.t === 'hi') { if (l.seat != null) return; const no = w => { l.send({ t: 'no', w }); setTimeout(() => l.kill(), 600); }; if (m.v !== PROTO) { no('ver'); return; } let s = this.seats.findIndex(q => q && q.token === m.token); if (s < 0 && m.rk && m.rk === this.rk && Number.isInteger(m.seat) && this.seats[m.seat]?.token === '?') s = m.seat; /* 引き継いだ部屋では、部屋の合い札と席番号で本人とみなす */ const back = s >= 0; if (s < 0) { if (this.phase !== 'lobby') { no('busy'); return; } s = this.seats.findIndex(q => !q); if (s < 0) { no('full'); return; } }
-      if (this.links[s] && this.links[s] !== l) { const o = this.links[s]; o.seat = null; o.kill(); } l.seat = s; this.links[s] = l; this.seats[s] = { ...clean(m.prof), token: String(m.token).slice(0, 64), on: true, ready: back ? this.seats[s].ready : false }; l.send({ t: 'welcome', seat: s, ep: this.ep, code: this.code, phase: this.phase, rk: this.rk }); this.sync(); this.on.seat(s, back ? 'back' : 'join'); return; }
-    const s = l.seat, q = this.seats[s]; if (s == null || !q) return; if (m.t === 'prof') { if (this.phase === 'lobby') { Object.assign(q, clean(m.prof)); this.sync(); } } else if (m.t === 'ready') { q.ready = !!m.v; this.sync(); } else if (m.t === 'leave') { l.seat = null; this.links[s] = null; l.kill(); this.drop(s); } else this.on.msg(m, s);
+      if (this.links[s] && this.links[s] !== l) { const o = this.links[s]; o.seat = null; o.kill(); } l.seat = s; this.links[s] = l; this.seats[s] = { ...clean(m.prof), token: String(m.token).slice(0, 64), team: back ? this.seats[s].team : this.seats.filter((q, i) => q && i !== s && !q.team).length > this.seats.filter((q, i) => q && i !== s && q.team).length ? 1 : 0, on: true, ready: back ? this.seats[s].ready : false }; l.send({ t: 'welcome', seat: s, ep: this.ep, code: this.code, phase: this.phase, rk: this.rk }); this.sync(); this.on.seat(s, back ? 'back' : 'join'); return; }
+    const s = l.seat, q = this.seats[s]; if (s == null || !q) return; if (m.t === 'prof') { if (this.phase === 'lobby') { Object.assign(q, clean(m.prof)); this.sync(); } } else if (m.t === 'ready') { q.ready = !!m.v; this.sync(); } else if (m.t === 'team') { if (this.phase === 'lobby') { q.team = m.v ? 1 : 0; this.sync(); } } else if (m.t === 'leave') { l.seat = null; this.links[s] = null; l.kill(); this.drop(s); } else this.on.msg(m, s);
   }
   gone(l) { const s = l.seat; if (s == null || this.links[s] !== l) return; this.links[s] = null; const q = this.seats[s]; if (!q) return; q.on = false; q.offAt = now(); this.sync(); this.on.seat(s, 'off'); }
   drop(s) { if (!this.seats[s]) return; this.on.seat(s, 'leave'); this.seats[s] = null; this.sync(); }
   kick(s) { if (!this.host || s === this.seat) return; const l = this.links[s]; if (l) { l.send({ t: 'no', w: 'kick' }); l.seat = null; this.links[s] = null; setTimeout(() => l.kill(), 500); } this.drop(s); }
-  pub() { return this.seats.map((s, i) => s && { name: s.name, char: s.char, veh: s.veh, paint: s.paint, kit: s.kit, assist: s.assist, lv: s.lv, fc: s.fc, on: s.on, ready: s.ready, host: i === this.seat, ms: i === this.seat ? 0 : Math.round(this.links[i]?.rtt ?? -1) }); }
+  pub() { return this.seats.map((s, i) => s && { name: s.name, char: s.char, veh: s.veh, paint: s.paint, kit: s.kit, assist: s.assist, lv: s.lv, fc: s.fc, em: s.em, po: s.po, team: s.team || 0, on: s.on, ready: s.ready, host: i === this.seat, ms: i === this.seat ? 0 : Math.round(this.links[i]?.rtt ?? -1) }); }
   sync() { if (!this.host) return; for (const l of this.links) l?.send({ t: 'room', seats: this.pub(), opts: this.opts, phase: this.phase, ep: this.ep }); this.on.room(); }
   setPhase(p) { this.phase = p; if (p === 'lobby') this.seats.forEach((s, i) => { if (s && i !== this.seat && !s.on && now() - (s.offAt || 0) > 2e4) this.seats[i] = null; }); this.sync(); }
   all(m) { const s = JSON.stringify(m); for (const l of this.links) l?.send(s); }
@@ -75,6 +75,7 @@ export class Room {
   beat() { if (this.over) return; if (this.host) { let ch = 0; this.links.forEach((l, s) => { if (!l) return; l.ping(); const q = this.seats[s], off = now() - l.seen > (this.phase === 'race' ? 3000 : 3e4); if (q && q.on === off) { q.on = !off; q.offAt = now(); ch = 1; this.on.seat(s, off ? 'off' : 'wake'); } }); if (this.phase === 'lobby') this.seats.forEach((s, i) => { if (s && i !== this.seat && !s.on && now() - s.offAt > 25000) { this.seats[i] = null; ch = 1; } }); this.bt = (this.bt || 0) + 1; if (ch || this.phase === 'lobby' && this.bt % 3 === 0) this.sync(); } else if (this.up) { this.up.ping(); const q = now() - this.up.seen; if (q > (this.phase === 'race' ? 5000 : 4e4)) { const l = this.up; this.up = null; l.o.close = null; l.kill(); this.seek(); } } if (this.code && !this.over) this.keep(); }
   send(m) { this.up?.send(m); }
   setProf(p) { this.prof = clean(p); if (this.host) { Object.assign(this.me(), this.prof); this.sync(); } else this.send({ t: 'prof', prof: this.prof }); }
+  team(v) { if (this.host) { this.me().team = v; this.sync(); } else this.send({ t: 'team', v }); }
   ready(v) { if (!this.host) this.send({ t: 'ready', v }); }
   /* 読み込み直しても同じ席へ戻れるように、部屋と合い札だけを控える */
   keep() { try { localStorage.setItem('kazami.net', JSON.stringify({ code: this.code, ep: this.ep, token: this.token, rk: this.rk, seat: this.seat, at: Date.now(), host: this.host })); } catch { } }

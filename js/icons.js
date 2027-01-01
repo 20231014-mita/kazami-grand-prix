@@ -1,7 +1,7 @@
 // アイテムのアイコン（線画 64x64、色は文字色に従う）
 /* 種類ごとに色を変えた札。赤=攻撃 紫=罠 橙=加速 青=守り 緑=補助 */
 const g = d => d, BG = { r: ['#ff7a66', '#d81f1f'], p: ['#c08aff', '#6a2cc8'], o: ['#ffc24a', '#f07800'], b: ['#6ac4ff', '#1668d8'], g: ['#7be89a', '#129a4e'] };
-export const KIND = { ball: 'r', homing: 'r', storm: 'r', twister: 'r', tornado: 'r', gust: 'r', oil: 'p', slowf: 'p', boost: 'o', triple: 'o', rocket: 'o', tail: 'o', spring: 'o', shield: 'b', mirror: 'b', decoy: 'b', ghost: 'b', magnet: 'g', steal: 'g' };
+export const KIND = { ball: 'r', homing: 'r', storm: 'r', twister: 'r', tornado: 'r', gust: 'r', oil: 'p', slowf: 'p', boost: 'o', triple: 'o', rocket: 'o', tail: 'o', spring: 'o', shield: 'b', mirror: 'b', decoy: 'b', ghost: 'b', magnet: 'g', steal: 'g', rope: 'o', bomb: 'r', wsw: 'g', bell: 'b' };
 export const KNAME = { r: '攻撃', p: '罠', o: '加速', b: '守り', g: '補助' };
 const can = (x, k = 1) => `<g transform="translate(${x} ${32 - 32 * k}) scale(${k})"><path d="M22 16h20v38H22zM25 10h14v6H25zM34 23l-7 12h10l-7 12"/></g>`;
 const RAW = {
@@ -22,7 +22,11 @@ const RAW = {
   slowf: g('<circle cx="32" cy="34" r="20"/><path d="M32 22v12l8 6M26 8h12M32 8v6M10 14l5 5M54 14l-5 5"/>'),
   gust: g('<path d="M8 32h12M20 32 52 12M20 32l34-6M20 32l34 6M20 32l32 20M46 10l6 2-2 6M46 50l6 2 1-6"/>'),
   spring: g('<path d="M18 54h28M20 48l24-5M44 43l-24-6M20 37l24-6M44 31l-24-6M32 20V6M24 13l8-8 8 8"/>'),
-  steal: g('<path d="M8 40V28l5-7h12l5 7v12zM36 26h18M46 17l9 9-9 9"/><circle cx="14" cy="45" r="4"/><circle cx="26" cy="45" r="4"/>')
+  steal: g('<path d="M8 40V28l5-7h12l5 7v12zM36 26h18M46 17l9 9-9 9"/><circle cx="14" cy="45" r="4"/><circle cx="26" cy="45" r="4"/>'),
+  rope: g('<path d="M10 44q0-9 9-9 8 0 8 8t8 8q9 0 9-10V22M36 30l8-10 8 10"/><circle cx="44" cy="12" r="6"/>'),
+  bomb: g('<path d="M32 46q-17-9-17-24a17 15 0 0 1 34 0q0 15-17 24zM29 46h6l2 5H27zM32 51q-6 4 0 8M26 18q2-5 7-5"/>'),
+  wsw: g('<path d="M14 24h26a7 7 0 1 0-7-7M50 40H24a7 7 0 1 0 7 7M44 16l8 8-8 8M20 32l-8 8 8 8"/>'),
+  bell: g('<path d="M14 46q6-5 6-17a12 12 0 0 1 24 0q0 12 6 17zM27 51a5 5 0 0 0 10 0M32 17v-6"/>')
 };
 
 export const ICON = Object.fromEntries(Object.entries(RAW).map(([k, d]) => { const [a, b] = BG[KIND[k]], P = w => `fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"`; return [k, `<rect x="2" y="2" width="60" height="60" rx="17" fill="${b}"/><path d="M19 2h26a17 17 0 0 1 17 17v9Q32 40 2 28v-9A17 17 0 0 1 19 2z" fill="${a}"/><g transform="translate(32 32) scale(.76) translate(-32 -32)"><g ${P(12)} stroke="#141c48">${d}</g><g ${P(5.6)} stroke="#fff">${d}</g></g>`]; }));

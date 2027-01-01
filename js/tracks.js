@@ -43,7 +43,7 @@ export const COURSES = [
     bridges: [[.335, .505]], gallery: [],
     walls: [[0, 1, -1, 'conc'], [0, 1, 1, 'conc']],
     pads: [[.13, 0], [.315, 0], [.40, -3], [.70, 0], [.735, -3]], ramps: [[.60, -3.4, 4.4, 7, 1.6], [.905, -3.4, 4.4, 7, 1.7]],
-    orbs: [.09, .27, .47, .665, .85], drafts: [[.452, 0]], haz: [{ type: 'truck', n: 5, s: 1 }], tornado: [.06, 0], scuts: [{ from: .532, to: .65, hw: 3.6, wall: 1, storm: 1 }], cuts: [{ from: .176, to: .296, hw: 3.6, wall: 1 }],
+    orbs: [.09, .27, .47, .665, .85], drafts: [[.452, 0]], haz: [{ type: 'truck', n: 4, s: 1 }], tornado: [.06, 0], scuts: [{ from: .532, to: .65, hw: 3.6, wall: 1, storm: 1 }], cuts: [{ from: .176, to: .296, hw: 3.6, wall: 1 }],
     natural(n) { return (x, z) => { const d = 196 - z; return d > 0 ? 2.6 : Math.max(2.6 + d * 1.2, -12); }; }
   },
   {
@@ -52,7 +52,7 @@ export const COURSES = [
     bridges: [], gallery: [], ice: [[.345, .475]],
     walls: [[.13, .22, 1, 'ice'], [.50, .60, 1, 'ice'], [.69, .745, 1, 'ice'], [.79, .82, -1, 'ice'], [.89, .97, 1, 'ice']],
     pads: [[.115, 0], [.315, 0], [.56, 0], [.86, 0]], ramps: [[.655, 0, 6.5, 8, 2.1], [.885, 0, 5.5, 7, 1.8], [.255, 0, 5, 7, 1.6]],
-    orbs: [.07, .235, .335, .60, .815], drafts: [[.676, 0]], haz: [{ type: 'ice', a: .36, b: .465, n: 6, s: 1 }],
+    orbs: [.07, .235, .335, .60, .815], drafts: [[.676, 0]], haz: [{ type: 'ice', a: .36, b: .465, n: 5, s: 1 }],
     tornado: [.05, 0], scuts: [{ from: .138, to: .232, hw: 3.6, storm: 1 }], cuts: [{ from: .742, to: .858, hw: 3.5 }],
     natural(n) { return (x, z) => {
       const lake = Math.hypot((x - 60) / 105, (z + 46) / 78), edge = smooth(290, 540, Math.hypot(x, z));
@@ -177,7 +177,7 @@ export class Track {
     const N = this.N, L = []; for (const h of def.haz) {
       if (h.type === 'wave') L.push({ ...h, i0: h.at * N, len: 44 / this.main.ds }); else if (h.type === 'log') L.push({ ...h, i: h.at * N }); else if (h.type === 'gate' || h.type === 'spin' || h.type === 'fall') L.push({ ...h, i: h.at * N, ...this.main.point(h.at * N, 0) });
       else if (h.type === 'truck') for (let k = 0; k < h.n; k++) L.push({ type: 'truck', skin: h.skin, s: h.s, lat: 5 * h.s, i0: N * (.16 + .68 * k / (h.n - 1)), v: 15, col: k });
-      else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 4.7 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.5 }); }
+      else if (h.type === 'ice') for (let k = 0; k < h.n; k++) { const i = N * lerp(h.a, h.b, k / (h.n - 1)), lat = (k % 2 ? 1 : -1) * 4.7 * h.s, p = this.main.point(i, lat); L.push({ type: 'ice', i, lat, x: p.x, y: p.y, z: p.z, r: 2.1 }); }
     } return L;
   }
   /* 風のリング・風の道・風見鶏の位置 */
