@@ -11,7 +11,7 @@ const fixO = o => { const q = { ...OPT, ...o }, pick = (v, L, d) => L.includes(v
 export function Online(A) {
   const { $, show, snd, sel, save, seg } = A, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const nt = { room: null, live: false, get on() { return !!this.room; }, get host() { return !!this.room?.host; }, get inRace() { return !!race; }, saved: () => Room.saved() };
-  let race = null, gs = null, seats = [], rid = '', job = null, acc = 0, mark = 0, evq = [], ready = new Set(), goT = 0, done = false, doneAt = 0, lastSnap = 0, snN = 0, hid = 0, loading = false, pend = null, wasReady = false, load0 = 0;
+  const SAY_ = ['よろしく！', 'もう1回！', 'ナイス！', 'ありがとう！', 'ごめん！', 'ちょっと待って！']; let people = [], sayT = 0, race = null, gs = null, seats = [], rid = '', job = null, acc = 0, mark = 0, evq = [], ready = new Set(), goT = 0, done = false, doneAt = 0, lastSnap = 0, snN = 0, hid = 0, loading = false, pend = null, wasReady = false, load0 = 0;
   const bar = (t, hot) => { const e = $('nb'); e.textContent = t || ''; e.className = t ? 'on' + (hot ? ' hot' : '') : ''; }; let noteT = 0; const note = (t, ms = 3200) => { clearTimeout(noteT); bar(t); noteT = setTimeout(() => bar(''), ms); };
   const kartOf = s => race?.karts.find(k => k.seat === s), nameOf = s => nt.room?.seats[s]?.name || 'プレイヤー';
 
@@ -38,7 +38,7 @@ export function Online(A) {
   }
   function paint() {
     const r = nt.room; if (!r || view !== 'room') return; const o = r.opts, P = r.pub_ || r.pub(), me = P[r.seat], L = $('lo-ps'); L.innerHTML = '';
-    for (let i = 0; i < MAXP; i++) { const s = P[i], d = el('div', s ? (s.on ? '' : 'off') + (i === r.seat ? ' me' : '') : 'emp'); const t = el('i'); t.style.background = s ? PC[i] : 'none'; d.append(t); if (!s) { d.append(el('b', '', '空き')); L.append(d); continue; } const c = charById(s.char), v = VEHICLES.find(v => v.id === s.veh); d.append(el('b', '', s.name), el('span', '', `${c.name}・${v?.name || ''}${s.ms > 0 ? `　${s.ms}ms` : ''}`)); const st = el('em', s.ready ? 'ok' : '', !s.on ? '切断' : s.host ? 'ホスト' : s.ready ? '準備完了' : '準備中'); d.append(st); if (r.host && i !== r.seat) { const k = el('button', '', '外す'); k.onclick = () => { snd.sfx('back'); r.kick(i); }; d.append(k); } L.append(d); }
+    for (let i = 0; i < MAXP; i++) { const s = P[i], d = el('div', s ? (s.on ? '' : 'off') + (i === r.seat ? ' me' : '') : 'emp'); const t = el('i'); t.style.background = s ? PC[i] : 'none'; d.append(t); if (!s) { d.append(el('b', '', '空き')); L.append(d); continue; } const c = charById(s.char), v = VEHICLES.find(v => v.id === s.veh); d.append(el('b', '', s.name), el('span', '', `${s.lv ? `Lv${s.lv}　` : ''}${c.name}・${v?.name || ''}${s.ms > 0 ? `　${s.ms}ms` : ''}`)); const st = el('em', s.ready ? 'ok' : '', !s.on ? '切断' : s.host ? 'ホスト' : s.ready ? '準備完了' : '準備中'); d.append(st); if (r.host && i !== r.seat) { const k = el('button', '', '外す'); k.onclick = () => { snd.sfx('back'); r.kick(i); }; d.append(k); } L.append(d); }
     const c = COURSES.find(c => c.id === o.course) || COURSES[0]; A.theme(c.id); if (!r.host) { $('lo-sp').style.backgroundImage = `url(img/${c.id}.webp)`; $('lo-sn').textContent = c.name; $('lo-sd').textContent = [CLASSES[o.cls]?.name, o.cpu ? `全${o.cpu}台` : 'CPUなし', o.laps ? o.laps + '周' : `${c.laps || 3}周`, o.it ? 'アイテムあり' : 'アイテムなし', { rain: '雨', snow: '雪', storm: '嵐' }[o.wx], { day: '昼', dusk: '夕方', night: '夜' }[o.time], o.rev && '逆走', o.mir && 'ミラー'].filter(Boolean).join('・'); }
     const N = P.filter(Boolean), oth = N.filter(s => !s.host), all = oth.length && oth.every(s => s.on && s.ready), g = $('lo-go'); g.hidden = false; if (r.host) { g.textContent = 'スタート'; g.disabled = !all; M(!oth.length ? '友だちに部屋の番号を伝えてください。2人以上で始められます。' : all ? '全員の準備ができました。' : '全員の準備完了を待っています。'); } else { g.disabled = false; g.textContent = me?.ready ? '準備を取り消す' : '準備完了'; M(me?.ready ? 'ホストが始めるのを待っています。' : 'コースを確かめて「準備完了」を押してください。'); } g.classList.toggle('alt', !r.host && !!me?.ready);
   }
@@ -54,7 +54,7 @@ export function Online(A) {
     const r = nt.room; if (loading) { pend = j; return; } const same = race && rid === j.id; if (same) { if (r.host) return; race.guest = true; gs = new Guest(race); gs.rtt = Math.ceil((r.up?.rtt ?? 100) / 16.7); r.send({ t: 'loaded', id: j.id }); return; }
     job = j; rid = j.id; nt.live = false; done = false; doneAt = 0; seats = []; gs = null; race = null; evq = []; view = 'race'; show('lob', false); loading = true; load0 = performance.now(); bar('');
     const o = fixO(j.o), me = j.E.findIndex(e => e.s === r.seat); if (me < 0) { loading = false; on.end('lost'); return; } let ok; try { ok = await A.load(o, j.E.map(e => ({ ...e, c: charById(e.c).id, v: VEHICLES.some(v => v.id === e.v) ? e.v : 'tsubame' })), me, !r.host); } finally { loading = false; } if (nt.room !== r || rid !== j.id) { if (pend) { const p = pend; pend = null; run(p); } return; }
-    race = ok; race.karts.forEach((k, i) => { k.seat = j.E[i].s; }); if (pend) { const p = pend; pend = null; if (p.id !== j.id) { run(p); return; } }
+    race = ok; people = r.seats.map((s, i) => s && i !== r.seat ? { seat: i, name: s.name, fc: s.fc || '' } : null).filter(Boolean); race.karts.forEach((k, i) => { k.seat = j.E[i].s; }); if (pend) { const p = pend; pend = null; if (p.id !== j.id) { run(p); return; } }
     if (r.host) { ready.add(r.seat); seats = MK(); bar('ほかの選手の読み込みを待っています'); } else { gs = new Guest(race); gs.rtt = Math.ceil((r.up?.rtt ?? 100) / 16.7); r.send({ t: 'loaded', id: j.id }); bar('スタートを待っています'); }
   }
   const MK = () => { const S = []; for (const k of race.karts) if (k.seat >= 0 && k.seat !== nt.room.seat) S[k.seat] = new Seat(k); return S; };
@@ -68,9 +68,9 @@ export function Online(A) {
     msg(m, s) {
       const r = nt.room; if (!r) return;
       if (s != null) { // ホスト側
-        if (m.t === 'loaded' && m.id === rid) { ready.add(s); if (nt.live) { const k = kartOf(s); seats[s] = new Seat(k); if (!k.finished) { k.auto = false; k.rk = false; } r.to(s, { t: 'go', id: rid, L: packFull(race) }); full = 2; } } else if (m.t === 'fix' && nt.live) { const k = kartOf(s); if (k && !k.finished && k.rescue <= 0 && race.state === 'go') race.save(k); } return; }
+        if (m.t === 'loaded' && m.id === rid) { ready.add(s); if (nt.live) { const k = kartOf(s); seats[s] = new Seat(k); if (!k.finished) { k.auto = false; k.rk = false; } r.to(s, { t: 'go', id: rid, L: packFull(race) }); full = 2; } } else if (m.t === 'say') said(s, m.i); else if (m.t === 'fix' && nt.live) { const k = kartOf(s); if (k && !k.finished && k.rescue <= 0 && race.state === 'go') race.save(k); } return; }
       if (m.t === 'load') { if (Array.isArray(m.E) && m.E.length <= 24) run(m); } else if (m.t === 'go' && m.id === rid && race && !loading) { if (m.L) openFull(race, m.L); gs ||= new Guest(race); gs.reset(); start(); }
-      else if (m.t === 'ev' && m.id === rid && race && gs && !done) { for (const o of m.L) { const e = openEv(race, o); if (e) race.events.push(e); } } else if (m.t === 'res' && m.id === rid && race) finish(m.L); else if (m.t === 'note') note(m.x);
+      else if (m.t === 'ev' && m.id === rid && race && gs && !done) { for (const o of m.L) { const e = openEv(race, o); if (e) race.events.push(e); } } else if (m.t === 'res' && m.id === rid && race) finish(m.L); else if (m.t === 'say') heard(m.s, m.i); else if (m.t === 'note') note(m.x);
     },
     bin(b, s) { if (!race || !nt.live) return; const k = new DataView(b).getUint8(0); if (s != null) { if (k === 1 && seats[s]) { seats[s].recv(b, race.n); } } else if (k === 2 && gs) { gs.take(b); lastSnap = performance.now(); } },
     seat(s, w) {
@@ -99,7 +99,7 @@ export function Online(A) {
   function finish(L) { if (done) return; done = true; if (gs) { gs.undress(); gs = null; } nt.live = false; race.guest = false; bar(''); const O = L.map((o, i) => { const k = race.karts[o.i]; if (!k) return null; k.time = o.t; if (o.l?.length) k.laps = o.l; k.place = i + 1; k.finished = true; k.auto = true; return k; }).filter(Boolean); view = 'res'; if (nt.host) { nt.room.setPhase('lobby'); } A.result(O); }
 
   /* ---- 結果と再戦 ---- */
-  function resBar(t) { const e = $('rw'); if (!e) return; if (!nt.room) { e.textContent = t || WHY.lost; return; } const P = nt.room.host ? nt.room.pub() : nt.room.seats, n = P.filter(s => s?.on).length; e.textContent = `部屋 ${nt.room.code.replace(/(...)(...)/, '$1 $2')}　${n}人が接続中`; }
+  function resBar(t) { const e = $('rw'); if (!e) return; $('rw-sy').hidden = !nt.room; if (!nt.room) { e.textContent = t || WHY.lost; return; } const P = nt.room.host ? nt.room.pub() : nt.room.seats, n = P.filter(s => s?.on).length; e.textContent = `部屋 ${nt.room.code.replace(/(...)(...)/, '$1 $2')}　${n}人が接続中`; }
   nt.again = () => { if (!nt.room) { open(); return; } const r = nt.room; lobby(); if (!r.host) r.ready(true); }; nt.resBar = resBar;
   nt.leave = () => { leave(); }; nt.open = open; nt.back = back; nt.join = join; nt.fix = () => { if (!race || !nt.live || race.state !== 'go') return; const k = race.player; if (k.finished || k.rescue > 0) return; if (nt.host) race.save(k); else nt.room.send({ t: 'fix' }); }; nt.lobby = lobby;
   nt.prof = () => nt.room?.setProf(A.prof());
@@ -110,10 +110,16 @@ export function Online(A) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { hid = performance.now(); return; } const r = nt.room, t = performance.now(); if (!r || !nt.live || !r.host || t - hid < 4000) return; setTimeout(async () => { if (nt.room !== r || !nt.live || r.links.some(l => l && !l.dead && l.seen > t)) return; bar('部屋に戻っています', 1); if (!await r.demote()) bar(''); }, 2500); });
   addEventListener('pagehide', () => { nt.room?.close(true); });
 
+  /* あいさつ：決まった言葉だけを送る */
+  const last = []; function said(s, i) { const t = performance.now(); if (!SAY_[i] || t - (last[s] || -9e9) < 900) return; last[s] = t; nt.room.all({ t: 'say', s, i }); heard(s, i); }
+  function heard(s, i) { if (!SAY_[i] || !nt.room?.seats[s]) return; const e = el('p'); const b = el('b', '', nameOf(s)); b.style.color = PC[s]; e.append(b, el('span', '', SAY_[i])); for (const q of ['lo-ca', 'rw-ca']) { const c = $(q), x = e.cloneNode(true); c.append(x); while (c.children.length > 3) c.firstChild.remove(); setTimeout(() => x.remove(), 8000); } snd.sfx('ui'); }
+  nt.say = i => { const r = nt.room, t = performance.now(); if (!r || t - sayT < 900) return; sayT = t; if (r.host) said(r.seat, i); else r.send({ t: 'say', i }); };
+  for (const q of ['lo-sy', 'rw-sy']) SAY_.forEach((t, i) => { const b = el('button', '', t); b.onclick = () => nt.say(i); $(q).append(b); });
+  nt.people = () => people; nt.status = () => { const r = nt.room; if (!r || !r.code) return { s: 'idle' }; const n = r.seats.filter(Boolean).length; return { s: r.phase === 'lobby' ? 'room' : 'race', r: r.phase === 'lobby' && n < MAXP ? r.code : '', n }; }; nt.make = make;
   /* ---- ボタン ---- */
   nt.wire = onb => {
     onb('lo-mk', make); onb('lo-jo', () => { nm(); join($('lo-cd').value); }); $('lo-cd').addEventListener('input', e => { e.target.value = e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 6); btn(); }); $('lo-cd').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('lo-jo').disabled) $('lo-jo').click(); });
-    onb('lo-x', () => { if (view === 'door') { const r = nt.room; nt.room = null; r?.close(); A.back(); } else { leave(); open(); } }, 'back'); onb('lo-go', () => { const r = nt.room; if (!r) return; if (r.host) launch(); else r.ready(!r.seats[r.seat]?.ready); }); onb('lo-ch', () => A.change());
+    onb('lo-x', () => { if (view === 'door') { const r = nt.room; nt.room = null; r?.close(); A.back(); } else { leave(); open(); } }, 'back'); onb('lo-go', () => { const r = nt.room; if (!r) return; if (r.host) launch(); else r.ready(!r.seats[r.seat]?.ready); }); onb('lo-ch', () => A.change()); onb('lo-fr', () => A.invite());
     onb('lo-sh', async () => { const t = text(); if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(t); M('招待の文字をコピーしました。'); } catch { M(`番号 ${nt.room.code} を伝えてください。`); } });
   };
   nt._ = { get race() { return race; }, get gs() { return gs; }, get seats() { return seats; }, get view() { return view; }, get rid() { return rid; } }; return nt;
