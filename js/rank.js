@@ -1,0 +1,11 @@
+// ランク戦：ポイント、段位、シーズン。記録は自分の端末にだけ残る
+export const TIER = [['ビギナー', 0, '#b9c4d8', 500], ['ブロンズ', 300, '#e0935a', 1500], ['シルバー', 600, '#dfe6ee', 3000], ['ゴールド', 1000, '#ffd62a', 6000], ['プラチナ', 1400, '#7fe6d2', 10000], ['ダイヤ', 1800, '#8fc4ff', 16000], ['マスター', 2300, '#ff9ae0', 25000]];
+export const tier = rp => { let i = TIER.length - 1; while (rp < TIER[i][1]) i--; const [n, a, c] = TIER[i], b = TIER[i + 1]?.[1]; const d = b ? 3 - Math.min(2, Math.floor((rp - a) / ((b - a) / 3))) : 0; return { i, c, n: n + (d ? ' ' + ['', 'I', 'II', 'III'][d] : ''), up: b ? Math.ceil(a + (4 - d) * (b - a) / 3) - rp : 0 }; };
+/* シーズンは日本時間の1か月 */
+export const season = (t = Date.now()) => { const d = new Date(t + 324e5); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }, sName = s => `${Math.floor(s / 12)}年${s % 12 + 1}月`, left = (t = Date.now()) => { const d = new Date(t + 324e5); return Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - 324e5 - t) / 864e5); };
+/* L=人だけを順位の順に並べた [{ rp, me }]。CPUとの勝ち負けは数えない */
+export function delta(L) { const m = L.findIndex(r => r.me), n = L.length; if (m < 0 || n < 2) return 0; const a = L[m].rp; let s = 0; L.forEach((r, i) => { if (i !== m) s += (i > m ? 1 : 0) - 1 / (1 + 10 ** ((r.rp - a) / 400)); }); const k = 28 * Math.sqrt(n - 1), d = Math.round(k * s / (n - 1) + (a < 1000 ? 4 : 0)); return Math.max(-a, d === 0 ? m < n / 2 ? 1 : -1 : d); }
+export const QUIT = 20;
+/* シーズンが変わっていたら、報酬を渡して次へ進む */
+export function roll(prog, t = Date.now()) { const R = prog.rank ??= { s: season(t), rp: 0, top: 0, n: 0, w: 0 }, s = season(t); if (R.s >= s) return null; const q = tier(R.top || 0), o = { s: R.s, t: q, y: R.n ? TIER[q.i][3] : 0, n: R.n }; if (R.n) { prog.wal += o.y; (R.h ??= []).unshift([R.s, R.top, R.n, R.w]); R.h.length = Math.min(12, R.h.length); } R.peak = Math.max(R.peak || 0, R.top || 0); R.s = s; R.rp = Math.round(R.rp * .6); R.top = R.rp; R.n = R.w = 0; return R.n === 0 && o.n ? o : null; }
+export function apply(prog, d, win) { const R = prog.rank, a = R.rp; R.rp = Math.max(0, a + d); R.top = Math.max(R.top || 0, R.rp); R.peak = Math.max(R.peak || 0, R.rp); R.n++; if (win) R.w++; R.pend = null; return { a, b: R.rp, d: R.rp - a, up: tier(R.rp).n !== tier(a).n ? Math.sign(R.rp - a) : 0 }; }

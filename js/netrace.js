@@ -47,13 +47,13 @@ export function applySnap(r, buf) {
 
 /* ---- 子機の1コマ：車の動きと、時刻で決まる仕掛けだけを進める ---- */
 export function guestStep(r, inp) {
-  const dt = DT, tr = r.track, K = r.karts, me = r.player, prev = r.clock; r.n++; r.t += dt; r.clock += dt; if (!me.auto && inp) me.input = { ...inp };
+  const dt = DT, tr = r.track, K = r.karts, me = r.player, prev = r.clock; r.n++; r.t += dt; r.clock += dt; if (!me.auto && inp && !r.spec) me.input = { ...inp };
   if (r.state === 'count') { for (const s of [-3, -2, -1]) if (prev < s && r.clock >= s) r.ev('count', null, { n: -s }); if (r.clock >= 0) { r.state = 'go'; r.ev('go'); for (const k of K) if (!k.auto && k.startPress != null) { const p = k.startPress; if (p > -.24) { r.addBoost(k, 1.7, 1.05); r.ev('startdash', k, { l: 2 }); } else if (p > -.6) { r.addBoost(k, .85, .9); r.ev('startdash', k, { l: 1 }); } else { k.stall = 1.1; r.ev('stall', k); } } } }
   const w = r.wind; if (w.on && r.state === 'go') { tr.windOn = true; tr.windAt = w; for (const c of tr.cuts) if (c.storm) c.was = tr.gateOpen(c); for (const q of tr.ramps) if (q.wind) q.lit = Math.cos(w.a - q.yaw) * w.s > .26; w.a = wrapPi(w.a + wrapPi(w.ta - w.a) * Math.min(1, dt * 1.3)); w.s += (w.ts - w.s) * (1 - Math.exp(-1.2 * dt)); }
   for (const k of K) { if (k.out) continue; r.move(k, dt); r.windUse(k, dt); } const c = r.scn; if (c && c.t >= 0 && c.t < c.dur) r.scene(dt); r.hazards(dt); r.collide(dt); r.bombs(dt);
   for (const s of r.shots) { s.life -= dt; if (s.type === 'twister' && s.lock > 0 && s.tgt) { const q = 1 - Math.exp(-9 * dt); s.lock = Math.max(.001, s.lock - dt); s.x += (s.tgt.x - s.x) * q; s.z += (s.tgt.z - s.z) * q; s.y = s.tgt.y + s.lock * 2.6; continue; } s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; if (s.type === 'ball') { s.vy -= 40 * dt; s.y += s.vy * dt; if (s.y < s.fy + .5) { s.y = s.fy + .5; s.vy = 7; } } }
   for (const t of r.traps) { t.t += dt; t.arm -= dt; if (t.fly > 0) t.fly -= dt; } for (const z of r.zones) { z.t += dt; if (z.type === 'tornado') { const q = tr.main.point(z.i, clamp(z.lat + Math.sin(z.t * 1.4 + z.ph) * 3.5, -tr.def.hw + 2, tr.def.hw - 2)); z.x = q.x; z.z = q.z; z.y = q.y; } } for (const k of K) k.zs = Math.max(0, k.zs - dt);
-  if (!r.re && !me.auto && me.rescue <= 0) { const now = performance.now(); for (const c of r.coins) if (!(c.t > 0) && (me.x - c.x) ** 2 + (me.z - c.z) ** 2 < (c.air ? 9 : 3) && Math.abs(me.y + .8 - c.y) < (c.air ? 3.2 : 1.5)) { c.t = 99; c.lp = now + 700; r.ev('coin', me, { c }); } for (const o of r.orbs) if (!(o.t > 0) && (me.x - o.x) ** 2 + (me.z - o.z) ** 2 < 4.4 && Math.abs(me.y + 1 - o.y) < 2.6) { o.t = 99; o.lp = now + 700; r.ev('orb', me, { o }); } }
+  if (!r.re && !r.spec && !me.auto && me.rescue <= 0) { const now = performance.now(); for (const c of r.coins) if (!(c.t > 0) && (me.x - c.x) ** 2 + (me.z - c.z) ** 2 < (c.air ? 9 : 3) && Math.abs(me.y + .8 - c.y) < (c.air ? 3.2 : 1.5)) { c.t = 99; c.lp = now + 700; r.ev('coin', me, { c }); } for (const o of r.orbs) if (!(o.t > 0) && (me.x - o.x) ** 2 + (me.z - o.z) ** 2 < 4.4 && Math.abs(me.y + 1 - o.y) < 2.6) { o.t = 99; o.lp = now + 700; r.ev('orb', me, { o }); } }
 }
 
 /* ---- 出来事の受け渡し ---- */
@@ -67,7 +67,7 @@ export function packEv(r, e) {
 export function openEv(r, o) {
   const tr = r.track, M = { k: r.karts, c: r.coins, o: r.orbs, r: tr.rings, u: tr.cuts }, e = {}; for (const q in o) { const v = o[q]; e[q] = Array.isArray(v) && q !== 'laps' ? v[0] === 'x' ? v[1] : M[v[0]]?.[v[1]] : v; } if (e.k === undefined && 'k' in o) return null; const k = e.k;
   if (e.type === 'lap') { k.laps.push(e.t); k.lapStart += e.t; k.lap = Math.max(k.lap, e.lap); } if (e.type === 'finish') { k.finished = true; k.time = e.time; k.laps = e.laps; k.stat = e.stat; k.got = e.got; k.place = e.place; k.auto = true; } if (e.type === 'scene' && r.scn && r.scn.t < 0) { r.scn.t = 0; r.scn.k = k; } if (e.type === 'tempestlap') { if (r.storming) return null; r.stormNow = false; r.storming = true; tr.open = true; if (tr.tornado) r.drafts = [...tr.drafts, tr.tornado]; }
-  if (e.type === 'coin' && e.c) e.c.t = 99; return k === r.player && OWN.has(e.type) && !(k.auto && !k.rk) ? null : e;
+  if (e.type === 'coin' && e.c) e.c.t = 99; return !r.spec && k === r.player && OWN.has(e.type) && !(k.auto && !k.rk) ? null : e;
 }
 /* 途中から入る人へ渡す、絵に出ない記録 */
 export const packFull = r => r.karts.map(k => ({ laps: k.laps, ls: k.lapStart, t: k.time, fin: k.finished, st: k.stat, got: k.got || 0, auto: k.auto })), openFull = (r, L) => L.forEach((o, i) => { const k = r.karts[i]; if (!k) return; k.laps = o.laps; k.lapStart = o.ls; k.time = o.t; k.finished = o.fin; k.stat = o.st; k.got = o.got; k.auto = o.auto; });
@@ -90,7 +90,7 @@ export class Guest {
   }
   /* 余裕が少なければ少し速く、多すぎれば少し遅く進める */
   pace(dt) { if (this.m != null) { const e = 4 - this.m; if (e > 14 || e < -20) { this.skip = e > 0 ? Math.min(LEAD, Math.round(e)) : 0; if (e < 0) this.wait = -e * DT * .8; this.m = null; this.jumps++; this.rate = 1; } else this.rate = 1 + clamp(e * .006, -.05, .05); } if (this.wait > 0) { const d = Math.min(this.wait, dt); this.wait -= d; dt -= d * .8; } this.acc += dt * this.rate; let n = Math.floor(this.acc / DT); this.acc -= n * DT; n += this.skip || 0; this.skip = 0; if (n > 12) n = 12; return n; }
-  step(I) { const c = { ...I }; this.hist.set(this.r.n + 1, c); this.last = c; guestStep(this.r, c); }
+  step(I) { if (this.r.spec) { guestStep(this.r, null); return; } const c = { ...I }; this.hist.set(this.r.n + 1, c); this.last = c; guestStep(this.r, c); }
   /* 直近の入力をまとめて送る（1つ落ちても次で届く） */
   inputs() { const n = this.r.n, a = new Uint8Array(6 + KEEP * 2), d = new DataView(a.buffer); a[0] = 1; d.setUint32(1, n); let c = 0; const o = [0, 0]; for (; c < KEEP; c++) { const I = this.hist.get(n - c); if (!I) break; packIn(o, I); a[6 + c * 2] = o[0]; a[7 + c * 2] = o[1]; } a[5] = c; return a.buffer.slice(0, 6 + c * 2); }
 }
